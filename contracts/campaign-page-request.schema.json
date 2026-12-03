@@ -1,0 +1,197 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "aem-campaign-page/1.0",
+  "title": "AEM campaign page request",
+  "$comment": "Validation rules for the confirmed brief (output of step 3). Character limits marked TBC are placeholders until the AEM campaign page template limits are confirmed. Judgement checks (e.g. meta description repeating the title, ambiguous CTA links) are done by Opus, not by this schema.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "templateId", "campaign", "page", "sections"],
+  "properties": {
+    "schemaVersion": { "const": "1.0" },
+    "templateId": { "const": "aem-campaign-page" },
+
+    "campaign": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "market", "locale", "goLive"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "market": { "type": "string", "minLength": 1 },
+        "locale": { "type": "string", "pattern": "^[a-z]{2}-[A-Z]{2}$", "$comment": "Language-country, e.g. en-MY. Decides the AEM language branch." },
+        "goLive": { "type": "string", "format": "date", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" }
+      }
+    },
+
+    "page": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["pageTitle", "metaDescription", "robots"],
+      "properties": {
+        "pageTitle": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "metaDescription": { "type": "string", "minLength": 120, "maxLength": 160 },
+        "metaKeywords": { "type": ["string", "null"], "maxLength": 255 },
+        "robots": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["index", "follow"],
+          "properties": {
+            "index": { "type": "boolean" },
+            "follow": { "type": "boolean" }
+          }
+        }
+      }
+    },
+
+    "sections": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 20,
+      "items": { "$ref": "#/$defs/section" }
+    }
+  },
+
+  "$defs": {
+    "httpsUrl": { "type": "string", "pattern": "^https://[^\\s/]+\\.[^\\s]+$" },
+
+    "size": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["width", "height"],
+      "properties": {
+        "width": { "type": "integer", "minimum": 1 },
+        "height": { "type": "integer", "minimum": 1 }
+      }
+    },
+
+    "media": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "assetId", "damPath", "altText", "aspectRatio", "dimensions"],
+      "properties": {
+        "type": { "enum": ["image", "video"] },
+        "assetId": { "type": "string", "minLength": 1 },
+        "damPath": { "type": "string", "pattern": "^/content/dam/[A-Za-z0-9._\\-/]+\\.(jpg|jpeg|png|webp|mp4)$" },
+        "altText": { "type": "string", "minLength": 1, "maxLength": 150, "$comment": "Required for every image and video." },
+        "aspectRatio": { "type": ["string", "null"], "pattern": "^\\d+:\\d+$" },
+        "dimensions": {
+          "type": ["object", "null"],
+          "additionalProperties": false,
+          "required": ["desktop", "mobile"],
+          "properties": {
+            "desktop": { "oneOf": [{ "$ref": "#/$defs/size" }, { "type": "null" }] },
+            "mobile": { "oneOf": [{ "$ref": "#/$defs/size" }, { "type": "null" }] }
+          },
+          "anyOf": [
+            { "properties": { "desktop": { "$ref": "#/$defs/size" } } },
+            { "properties": { "mobile": { "$ref": "#/$defs/size" } } }
+          ]
+        }
+      },
+      "$comment": "Exactly one of aspectRatio or dimensions.",
+      "oneOf": [
+        { "properties": { "aspectRatio": { "type": "string" }, "dimensions": { "type": "null" } } },
+        { "properties": { "aspectRatio": { "type": "null" }, "dimensions": { "type": "object" } } }
+      ]
+    },
+
+    "cta": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["text", "url"],
+      "properties": {
+        "text": { "type": "string", "minLength": 1, "maxLength": 25 },
+        "url": { "$ref": "#/$defs/httpsUrl" }
+      }
+    },
+
+    "quickLink": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["title", "description", "url"],
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "description": { "type": "string", "maxLength": 80 },
+        "url": { "$ref": "#/$defs/httpsUrl" }
+      }
+    },
+
+    "section": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["sectionId", "type", "eyebrow", "title", "body", "media", "cta", "formFields", "quickLinks"],
+      "properties": {
+        "sectionId": { "type": "string", "pattern": "^S\\d+$" },
+        "type": { "enum": ["hero", "textImage", "ctaBanner", "form"] },
+        "eyebrow": { "type": ["string", "null"], "maxLength": 40 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "body": { "type": ["string", "null"] },
+        "media": { "oneOf": [{ "$ref": "#/$defs/media" }, { "type": "null" }] },
+        "cta": { "oneOf": [{ "$ref": "#/$defs/cta" }, { "type": "null" }] },
+        "formFields": {
+          "$comment": "Form fields as listed in the brief and the AEM form component, including the consent checkbox.",
+          "oneOf": [
+            { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } },
+            { "type": "null" }
+          ]
+        },
+        "quickLinks": {
+          "oneOf": [
+            { "type": "array", "minItems": 1, "maxItems": 4, "items": { "$ref": "#/$defs/quickLink" } },
+            { "type": "null" }
+          ]
+        }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "type": { "const": "hero" } } },
+          "then": {
+            "$comment": "Hero: media (image or video) required; no form or quick links. Body limit TBC.",
+            "properties": {
+              "media": { "$ref": "#/$defs/media" },
+              "body": { "type": ["string", "null"], "maxLength": 300 },
+              "formFields": { "type": "null" },
+              "quickLinks": { "type": "null" }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "type": { "const": "textImage" } } },
+          "then": {
+            "$comment": "Text with image: image and body required. Body limit TBC.",
+            "properties": {
+              "media": { "$ref": "#/$defs/media", "properties": { "type": { "const": "image" } } },
+              "body": { "type": "string", "minLength": 1, "maxLength": 1000 },
+              "formFields": { "type": "null" },
+              "quickLinks": { "type": "null" }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "type": { "const": "ctaBanner" } } },
+          "then": {
+            "$comment": "CTA banner: short text plus a button, no media. Body limit TBC.",
+            "properties": {
+              "media": { "type": "null" },
+              "body": { "type": ["string", "null"], "maxLength": 300 },
+              "cta": { "$ref": "#/$defs/cta" },
+              "formFields": { "type": "null" },
+              "quickLinks": { "type": "null" }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "type": { "const": "form" } } },
+          "then": {
+            "$comment": "Form: the AEM form component, which also holds the quick links. The cta is the submit button.",
+            "properties": {
+              "media": { "type": "null" },
+              "body": { "type": ["string", "null"], "maxLength": 300 },
+              "cta": { "$ref": "#/$defs/cta" },
+              "formFields": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

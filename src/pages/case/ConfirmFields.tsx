@@ -1,0 +1,223 @@
+import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
+import WarningAmberIcon from '@mui/icons-material/WarningAmber';
+import { Alert, Box, Button, ButtonBase, Card, Collapse, Typography } from '@mui/material';
+import { useCallback, useMemo, useState, type FormEvent } from 'react';
+import { api } from '../../api';
+import { Banner, ToneChip } from '../../components/common';
+import type { CaseRecord } from '../../domain/case';
+import { SECTION_TYPE_LABEL } from '../../domain/content';
+import { countFindings, type Findings } from '../../domain/findings';
+import { getByKey, setByKey, toContent, toFormModel, type FormModel } from '../../domain/formModel';
+import { validateForm, type FieldErrors } from '../../domain/validate';
+import { m3 } from '../../theme';
+import { FieldRow } from './FieldRow';
+import { fieldDomId, inputKeys, pageFieldDefs, sectionFieldDefs, type FieldDef } from './fieldDefs';
+
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+function Fields({ defs, form, errors, findings, onChange }: { defs: FieldDef[]; form: FormModel; errors: FieldErrors; findings: Findings; onChange: (k: string, v: unknown) => void }) {
+  return (
+    <>
+      {defs.map((d, i) => {
+        const key = d.kind === 'input' || d.kind === 'checkbox' ? d.key : undefined;
+        return (
+          <FieldRow
+            key={key ?? `${d.kind}-${i}`}
+            def={d}
+            value={key ? getByKey(form, key) : undefined}
+            error={key ? errors[key] : undefined}
+            finding={key ? findings[key] : undefined}
+            onChange={onChange}
+          />
+        );
+      })}
+    </>
+  );
+}
+
+/** Step 3: the product owner checks every extracted field, fixes the flagged ones and submits. */
+export function ConfirmFields({ record }: { record: CaseRecord }) {
+  const [form, setForm] = useState<FormModel>(() => toFormModel(record.content!));
+  const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState('');
+  const findings = record.findings;
+
+  const onChange = useCallback((key: string, value: unknown) => setForm((f) => setByKey(f, key, value)), []);
+
+  const errors = useMemo(() => validateForm(form), [form]);
+  const { flagged, checks } = countFindings(findings);
+
+  const pageDefs = useMemo(() => pageFieldDefs(), []);
+  const sections = useMemo(
+    () =>
+      form.sections.map((sec) => {
+        const defs = sectionFieldDefs(sec);
+        const keys = inputKeys(defs);
+        return {
+          sec,
+          defs,
+          issues: keys.filter((k) => errors[k]),
+          checks: keys.filter((k) => findings[k]?.status === 'check').length,
+        };
+      }),
+    [form.sections, errors, findings],
+  );
+  const pageIssues = inputKeys(pageDefs).filter((k) => errors[k]);
+  const orderedIssues = [...pageIssues, ...sections.flatMap((s) => s.issues)];
+  const issueCount = orderedIssues.length;
+
+  // Sections with issues or checks start expanded; clean ones collapsed.
+  const [expanded, setExpanded] = useState<Record<string, boolean>>(() =>
+    Object.fromEntries(sections.map((s) => [s.sec.sectionId, s.issues.length > 0 || s.checks > 0])),
+  );
+  const setAll = (open: boolean) => setExpanded(Object.fromEntries(form.sections.map((s) => [s.sectionId, open])));
+
+  const jumpToNextIssue = () => {
+    const key = orderedIssues[0];
+    if (!key) return;
+    const sectionId = key.split('.')[0];
+    const inSection = sectionId !== 'campaign' && sectionId !== 'page';
+    const wasOpen = !inSection || expanded[sectionId];
+    if (inSection) setExpanded((e) => ({ ...e, [sectionId]: true }));
+    setTimeout(
+      () => {
+        const el = document.getElementById(fieldDomId(key));
+        if (el) {
+          el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+          el.focus({ preventScroll: true });
+        }
+      },
+      wasOpen ? 0 : 260,
+    );
+  };
+
+  const onSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (issueCount > 0 || submitting) return;
+    setSubmitting(true);
+    setSubmitError('');
+    try {
+      await api.confirmFields(record.id, toContent(form));
+      // The case reloads through the API subscription / polling and moves to the next step.
+    } catch (err) {
+      setSubmitError((err as Error).message);
+      setSubmitting(false);
+    }
+  };
+
+  const issuesText = issueCount > 0 ? `${plural(issueCount, 'field needs', 'fields need')} a fix` : 'All fields pass. Ready to submit.';
+  const issuesColor = issueCount > 0 ? m3.error : m3.success;
+  const chipFor = (n: number, c: number) =>
+    n ? <ToneChip tone="danger" label={plural(n, 'issue', 'issues')} /> : c ? <ToneChip tone="progress" label="Please check" /> : <ToneChip tone="success" label="OK" />;
+
+  return (
+    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+      <Banner
+        tone="wait"
+        icon={<WarningAmberIcon />}
+        title={`Opus flagged ${plural(flagged, 'field', 'fields')} in the brief and asks you to check ${checks} more.`}
+      >
+        Check every field, fix the highlighted ones, then submit. The PDF and Jira ticket are created only from what you confirm here.
+      </Banner>
+
+      <Card
+        sx={{
+          position: 'sticky',
+          top: 0,
+          zIndex: 2,
+          px: 2,
+          py: 1.5,
+          display: 'flex',
+          flexWrap: 'wrap',
+          gap: 1.5,
+          alignItems: 'center',
+          boxShadow: '0 1px 3px rgba(0,0,0,0.08)',
+        }}
+      >
+        <Typography variant="body2" sx={{ flex: '1 1 260px' }} aria-live="polite">
+          <strong style={{ fontWeight: 500 }}>{plural(form.sections.length, 'section', 'sections')}</strong> ·{' '}
+          <Box component="span" sx={{ fontWeight: 500, color: issuesColor }}>
+            {issuesText}
+          </Box>
+        </Typography>
+        <Button
+          onClick={jumpToNextIssue}
+          disabled={issueCount === 0}
+          sx={{ bgcolor: m3.primaryContainer, color: m3.onPrimaryContainer, '&:hover': { bgcolor: '#C6D4FA' } }}
+        >
+          Jump to next issue
+        </Button>
+        <Button variant="text" onClick={() => setAll(true)}>
+          Expand all
+        </Button>
+        <Button variant="text" onClick={() => setAll(false)}>
+          Collapse all
+        </Button>
+      </Card>
+
+      <Box component="form" noValidate onSubmit={onSubmit} sx={{ display: 'flex', flexDirection: 'column', gap: 1.5, maxWidth: 1240 }}>
+        <Card
+          component="section"
+          aria-label="Campaign and page"
+          sx={{ p: 2.5, display: 'flex', flexDirection: 'column', gap: 2, borderColor: pageIssues.length ? m3.error : m3.outlineVariant }}
+        >
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, flexWrap: 'wrap' }}>
+            <Typography variant="h3" sx={{ flex: '1 1 auto' }}>
+              Campaign and page
+            </Typography>
+            {chipFor(pageIssues.length, 0)}
+          </Box>
+          <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: '16px 20px' }}>
+            <Fields defs={pageDefs} form={form} errors={errors} findings={findings} onChange={onChange} />
+          </Box>
+        </Card>
+
+        {sections.map(({ sec, defs, issues, checks: secChecks }) => {
+          const open = !!expanded[sec.sectionId];
+          const panelId = `section-${sec.sectionId}`;
+          return (
+            <Card
+              key={sec.sectionId}
+              component="section"
+              aria-label={`${sec.sectionId} ${SECTION_TYPE_LABEL[sec.type]}`}
+              sx={{ borderColor: issues.length ? m3.error : m3.outlineVariant }}
+            >
+              <ButtonBase
+                onClick={() => setExpanded((e) => ({ ...e, [sec.sectionId]: !open }))}
+                aria-expanded={open}
+                aria-controls={panelId}
+                sx={{ width: '100%', px: 2.5, py: 2, display: 'flex', alignItems: 'center', gap: 1.5, flexWrap: 'wrap', justifyContent: 'flex-start', textAlign: 'left' }}
+              >
+                <Box sx={{ height: 28, minWidth: 40, px: 1.25, borderRadius: 2, bgcolor: m3.surfaceContainer, fontSize: 13, fontWeight: 500, display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>
+                  {sec.sectionId}
+                </Box>
+                <Typography sx={{ fontSize: 12, fontWeight: 500, color: 'text.secondary', textTransform: 'uppercase', letterSpacing: 0.5 }}>
+                  {SECTION_TYPE_LABEL[sec.type]}
+                </Typography>
+                <Typography sx={{ flex: '1 1 200px', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  {sec.title || '(no title)'}
+                </Typography>
+                {chipFor(issues.length, secChecks)}
+                <ExpandMoreIcon sx={{ color: 'text.secondary', transition: 'transform 150ms', transform: open ? 'rotate(180deg)' : 'none' }} />
+              </ButtonBase>
+              <Collapse in={open} timeout={200}>
+                <Box id={panelId} sx={{ px: 2.5, pt: 0.5, pb: 2.5, display: 'flex', flexWrap: 'wrap', gap: '16px 20px', borderTop: `1px solid ${m3.surfaceContainerHighest}` }}>
+                  <Fields defs={defs} form={form} errors={errors} findings={findings} onChange={onChange} />
+                </Box>
+              </Collapse>
+            </Card>
+          );
+        })}
+
+        {submitError && <Alert severity="error">{submitError}</Alert>}
+
+        <Card sx={{ px: 2.5, py: 2, display: 'flex', gap: 2, alignItems: 'center', flexWrap: 'wrap' }}>
+          <Typography sx={{ flex: '1 1 240px', fontSize: 14, fontWeight: 500, color: issuesColor }}>{issuesText}</Typography>
+          <Button type="submit" variant="contained" disabled={issueCount > 0 || submitting}>
+            Confirm and submit
+          </Button>
+        </Card>
+      </Box>
+    </Box>
+  );
+}

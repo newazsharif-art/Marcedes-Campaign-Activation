@@ -1,0 +1,187 @@
+{
+  "schemaVersion": "1.0",
+  "templateId": "aem-campaign-page",
+  "campaign": {
+    "name": "140 Years of Innovation",
+    "market": "Malaysia",
+    "locale": "en-MY",
+    "goLive": "2026-12-24"
+  },
+  "page": {
+    "pageTitle": "140 Years of Innovation | Mercedes-Benz",
+    "metaDescription": "140 Years of Innovation | Mercedes-Benz Malaysia",
+    "metaKeywords": "140 Years of Innovation",
+    "robots": { "index": true, "follow": true }
+  },
+  "sections": [
+    {
+      "sectionId": "S1",
+      "type": "hero",
+      "eyebrow": null,
+      "title": "140 Years of Innovation.",
+      "body": "Mercedes-Benz has been shaping the future of mobility since the invention of the automobile in 1886.",
+      "media": {
+        "type": "video",
+        "assetId": "VIDEO-01",
+        "damPath": "/content/dam/campaigns/140-years/video-01-hero.mp4",
+        "altText": null,
+        "aspectRatio": null,
+        "dimensions": { "desktop": null, "mobile": { "width": 1080, "height": 1080 } }
+      },
+      "cta": null,
+      "formFields": null,
+      "quickLinks": null
+    },
+    {
+      "sectionId": "S2",
+      "type": "textImage",
+      "eyebrow": "140 YEARS. 140 PLACES",
+      "title": "A celebration to remember in Kuala Lumpur.",
+      "body": "Mercedes-Benz Malaysia proudly concluded the Kuala Lumpur edition of \"140 Years. 140 Places.\", a global celebration spanning 6 continents and 140 iconic destinations.\n\nHeld at the House of Mercedes-Benz, KLCC Square, the event brought together guests to honour 140 years of innovation, craftsmanship and automotive excellence. The occasion was further elevated by the presence of the new S-Class, a symbol of the brand's enduring pursuit of luxury, technology and progress.",
+      "media": {
+        "type": "image",
+        "assetId": "IMG-02",
+        "damPath": "/content/dam/campaigns/140-years/img-02.jpg",
+        "altText": null,
+        "aspectRatio": "4:3",
+        "dimensions": null
+      },
+      "cta": { "text": "Read more", "url": "https://www.mercedes-benz.com.my/passengercars/brand/news/140-years-140-places.html" },
+      "formFields": null,
+      "quickLinks": null
+    },
+    {
+      "sectionId": "S3",
+      "type": "ctaBanner",
+      "eyebrow": null,
+      "title": "Mercedes-Benz's epic trans-continental journey.",
+      "body": "Fresh from its World Premiere on 29 January 2026, the new S-Class embarked on an extraordinary global journey unlike any other. Covering over 50,000 kilometres across 6 continents, three S-Class saloons trace the legacy of Mercedes-Benz through 140 symbolic destinations.\n\nEach stop celebrates a milestone of innovation, craftsmanship and progress, bringing 140 years of automotive excellence to life before the journey comes full circle in Stuttgart this October.",
+      "media": null,
+      "cta": { "text": "Watch the episodes", "url": "https://www.youtube.com/playlist?list=PL0ORtgsuktfnSWeGIk7Vu_je2wbqSVg5f" },
+      "formFields": null,
+      "quickLinks": null
+    },
+    {
+      "sectionId": "S4",
+      "type": "textImage",
+      "eyebrow": "THE NEW S-CLASS",
+      "title": "140 Years. 140 Places.",
+      "body": "The new S-Class is embarking on a global adventure to 140 locations worldwide. Covering over 50,000 km on its ride through six continents. Join us and be part of this epic journey.",
+      "media": {
+        "type": "image",
+        "assetId": "IMG-04",
+        "damPath": "/content/dam/campaigns/140-years/img-04.jpg",
+        "altText": null,
+        "aspectRatio": null,
+        "dimensions": { "desktop": { "width": 1920, "height": 1440 }, "mobile": null }
+      },
+      "cta": { "text": "Explore S-Class", "url": "https://www.mercedes-benz.com.my/passengercars/models/saloon-long/new/s-class-long.html" },
+      "formFields": null,
+      "quickLinks": null
+    },
+    {
+      "sectionId": "S5",
+      "type": "textImage",
+      "eyebrow": null,
+      "title": "Check out our most ambitious journey yet.",
+      "body": "From the legendary Route 66 to vibrant cities such as Shanghai, Buenos Aires and Sydney, this remarkable journey brings 140 years of Mercedes-Benz heritage to life across the globe. Connecting with customers, enthusiasts and creators along the way, each destination tells a unique story of innovation, ambition and progress.\n\nExplore the extraordinary places that have shaped this global celebration and discover a legacy that continues to inspire the future.",
+      "media": {
+        "type": "image",
+        "assetId": "IMG-05",
+        "damPath": "/content/dam/campaigns/140-years/img-05.jpg",
+        "altText": null,
+        "aspectRatio": "4:3",
+        "dimensions": null
+      },
+      "cta": { "text": "Watch our tour", "url": "https://group.mercedes-benz.com/technology/specials/140-years-140-places.html" },
+      "formFields": null,
+      "quickLinks": null
+    },
+    {
+      "sectionId": "S6",
+      "type": "textImage",
+      "eyebrow": "MERCEDES-BENZ COMMUNITY",
+      "title": "Celebrating with communities around the world.",
+      "body": "Join the Mercedes-Benz Community now to follow the global journey of the new S-Class. And look forward to exclusive experiences, competitions and much more along the way.",
+      "media": {
+        "type": "image",
+        "assetId": "IMG-06",
+        "damPath": "/content/dam/campaigns/140-years/img-06.jpg",
+        "altText": null,
+        "aspectRatio": null,
+        "dimensions": { "desktop": { "width": 1920, "height": 1440 }, "mobile": null }
+      },
+      "cta": { "text": "Join us now", "url": "https://www.mercedes-benz.com/en/exclusive/mercedes-benz-community/welcome-to-the-community/" },
+      "formFields": null,
+      "quickLinks": null
+    },
+    {
+      "sectionId": "S7",
+      "type": "textImage",
+      "eyebrow": "SINCE 1886",
+      "title": "Redefining individual mobility.",
+      "body": "January 29, 2026 is a special date in the history of Mercedes-Benz: it marks 140 years since Carl Benz filed the patent for his \"Motorwagen\". The birthday of the automobile. 2026 is defined by the biggest product launch program in our brand's history. Setting new standards across all segments. And redefining individual mobility once again. Join us in celebrating our anniversary and discover our new models now.",
+      "media": {
+        "type": "image",
+        "assetId": "IMG-07",
+        "damPath": "/content/dam/campaigns/140-years/img-07.jpg",
+        "altText": null,
+        "aspectRatio": null,
+        "dimensions": { "desktop": { "width": 1920, "height": 1440 }, "mobile": null }
+      },
+      "cta": null,
+      "formFields": null,
+      "quickLinks": null
+    },
+    {
+      "sectionId": "S8",
+      "type": "textImage",
+      "eyebrow": "SHARE YOUR PASSION",
+      "title": "Join the Mercedes-Benz Community.",
+      "body": "Your passion for Mercedes-Benz deserves more than an audience of patient friends and family. Join the Mercedes-Benz Community, where thousands of enthusiasts across the globe share that same drive. Exchange ideas, insight and experience on the things that move you, on and off the road. Exclusive perspectives, direct access to experts, members-only benefits and raffles. A world built for those who understand.",
+      "media": {
+        "type": "image",
+        "assetId": "IMG-08",
+        "damPath": "/content/dam/campaigns/140-years/img-08.jpg",
+        "altText": null,
+        "aspectRatio": "4:3",
+        "dimensions": { "desktop": { "width": 1080, "height": 1080 }, "mobile": null }
+      },
+      "cta": { "text": "Find out more", "url": "https://mb4.me/mercedes-benz-community" },
+      "formFields": null,
+      "quickLinks": null
+    },
+    {
+      "sectionId": "S9",
+      "type": "ctaBanner",
+      "eyebrow": null,
+      "title": "Celebrating 140 years. Rewarding you.",
+      "body": "Celebrate 140 years of innovation with us and discover exclusive benefits on selected models.",
+      "media": null,
+      "cta": { "text": "Discover all models", "url": "https://www.mercedes-benz.com.my/" },
+      "formFields": null,
+      "quickLinks": null
+    },
+    {
+      "sectionId": "S10",
+      "type": "form",
+      "eyebrow": "CONTACT US",
+      "title": "Discover our new models now.",
+      "body": "Fill in your details below and we'll keep you updated on our latest models.",
+      "media": null,
+      "cta": { "text": "Submit", "url": "https://www.mercedes-benz.com.my/sample-lead-form" },
+      "formFields": [
+        "Field 1 (to be confirmed)",
+        "Field 2 (to be confirmed)",
+        "Field 3 (to be confirmed)",
+        "Consent checkbox (to be confirmed)"
+      ],
+      "quickLinks": [
+        { "title": "Configure your car", "description": "Configure your individual Mercedes-Benz.", "url": "https://www.mercedes-benz.com.my/passengercars/configurator.html" },
+        { "title": "Find available cars", "description": "Discover new cars online.", "url": "https://www.mercedes-benz.com.my/passengercars/buy/new-car.html" },
+        { "title": "Find a showroom", "description": "Find your nearest dealer.", "url": "https://www.mercedes-benz.com.my/passengercars/mercedes-benz-cars/dealer-locator.html" },
+        { "title": "Test drive", "description": "Book a test drive now.", "url": "https://www.mercedes-benz.com.my/passengercars/test-drive.html" }
+      ]
+    }
+  ]
+}
