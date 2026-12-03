@@ -33,8 +33,8 @@ const CIRCLE: Record<StepState, object> = {
   done: { bgcolor: m3.primary, color: m3.onPrimary },
   current: { bgcolor: m3.primaryContainer, color: m3.onPrimaryContainer, border: `2px solid ${m3.primary}` },
   todo: { bgcolor: 'transparent', color: m3.onSurfaceVariant, border: `1px solid ${m3.outline}` },
-  cancelled: { bgcolor: m3.error, color: '#FFFFFF' },
-  approved: { bgcolor: m3.success, color: '#FFFFFF' },
+  cancelled: { bgcolor: m3.error, color: m3.onError },
+  approved: { bgcolor: m3.success, color: m3.onSuccess },
 };
 
 export function CaseStepper({ record }: { record: CaseRecord }) {

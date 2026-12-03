@@ -11,6 +11,7 @@ import { useCases } from '../api/hooks';
 import { needsOwnerAction } from '../domain/case';
 import { m3 } from '../theme';
 import { PageTitleProvider, usePageTitle } from './pageTitle';
+import { ThemeModeButton } from './ThemeModeButton';
 
 function NavItem({ to, icon, label, badge, active }: { to: string; icon: ReactNode; label: string; badge?: ReactNode; active: boolean }) {
   return (
@@ -83,7 +84,7 @@ function Drawer() {
       <Fab
         variant="extended"
         onClick={() => navigate('/submit')}
-        sx={{ alignSelf: 'flex-start', mx: 0.5, mb: 2, bgcolor: m3.primaryContainer, color: m3.onPrimaryContainer, '&:hover': { bgcolor: '#C6D4FA' } }}
+        sx={{ alignSelf: 'flex-start', mx: 0.5, mb: 2, bgcolor: m3.primaryContainer, color: m3.onPrimaryContainer, '&:hover': { bgcolor: m3.primaryContainerHover } }}
       >
         <AddIcon sx={{ mr: 1.5 }} />
         Submit a brief
@@ -140,6 +141,7 @@ function Header() {
       <Typography variant="h1" sx={{ flex: '1 1 auto' }}>
         {title}
       </Typography>
+      <ThemeModeButton />
     </Box>
   );
 }

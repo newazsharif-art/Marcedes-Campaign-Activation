@@ -1,7 +1,7 @@
 import '@fontsource/roboto/400.css';
 import '@fontsource/roboto/500.css';
 import '@fontsource/roboto/700.css';
-import { CssBaseline, ThemeProvider } from '@mui/material';
+import { CssBaseline, GlobalStyles, ThemeProvider } from '@mui/material';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Route, Routes } from 'react-router';
@@ -11,12 +11,14 @@ import { CasesPage } from './pages/CasesPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { NotFoundPage } from './pages/NotFoundPage';
 import { SubmitBriefPage } from './pages/SubmitBriefPage';
-import { theme } from './theme';
+import { colorTokenStyles, theme } from './theme';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <ThemeProvider theme={theme}>
-      <CssBaseline />
+    <ThemeProvider theme={theme} defaultMode="system">
+      {/* enableColorScheme sets `color-scheme`, so native controls (date picker, scrollbars) follow the mode. */}
+      <CssBaseline enableColorScheme />
+      <GlobalStyles styles={colorTokenStyles} />
       <BrowserRouter>
         <Routes>
           <Route element={<AppLayout />}>

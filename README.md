@@ -59,6 +59,7 @@ src/
 ## Notes
 
 - All times are shown in Malaysia Time and labelled "MYT".
+- Light and dark mode: the header button switches Light / Dark / Same as system (default). Colours are M3 tokens in `src/theme.ts`, exposed as CSS variables (`m3.primary` → `var(--m3-primary)`), so screens never hard-code a colour.
 - Character limits marked TBC in the schema are placeholders until the AEM template limits
   are known. Change them in `src/config/limits.ts` and in the schema together.
 - No sign-in in the demo. Opus, Jira, Google Drive and AEM are not connected.

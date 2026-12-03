@@ -131,7 +131,7 @@ export function ConfirmFields({ record }: { record: CaseRecord }) {
           flexWrap: 'wrap',
           gap: 1.5,
           alignItems: 'center',
-          boxShadow: '0 1px 3px rgba(0,0,0,0.08)',
+          boxShadow: `0 1px 3px ${m3.shadow}`,
         }}
       >
         <Typography variant="body2" sx={{ flex: '1 1 260px' }} aria-live="polite">
@@ -143,7 +143,7 @@ export function ConfirmFields({ record }: { record: CaseRecord }) {
         <Button
           onClick={jumpToNextIssue}
           disabled={issueCount === 0}
-          sx={{ bgcolor: m3.primaryContainer, color: m3.onPrimaryContainer, '&:hover': { bgcolor: '#C6D4FA' } }}
+          sx={{ bgcolor: m3.primaryContainer, color: m3.onPrimaryContainer, '&:hover': { bgcolor: m3.primaryContainerHover } }}
         >
           Jump to next issue
         </Button>
