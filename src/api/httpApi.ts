@@ -2,9 +2,12 @@ import type { BriefSubmission, CaseRecord, CaseSummary, Decision } from '../doma
 import type { CampaignPageRequest } from '../domain/content';
 import { ApiError, type CaseApi } from './CaseApi';
 
+/** How often open pages reload while visible. Also how fast simulated Opus steps show up. */
+const POLL_MS = 3000;
+
 /**
- * HTTP client for the real API. Not used until VITE_API_BASE_URL is set.
- * No auth in the demo.
+ * HTTP client for the API (Vercel functions + Redis, later the Opus integration).
+ * Used when VITE_API_BASE_URL is set. No auth in the demo.
  */
 export function createHttpApi(baseUrl: string): CaseApi {
   const base = baseUrl.replace(/\/$/, '');
@@ -30,12 +33,39 @@ export function createHttpApi(baseUrl: string): CaseApi {
 
   const id = (x: string) => encodeURIComponent(x);
 
+  // Subscribers are told to reload after this client's own changes (at once) and on a poll
+  // (for other people's changes and for Opus steps, which the server applies when a case is read).
+  const listeners = new Set<() => void>();
+  const notify = () => listeners.forEach((l) => l());
+  let timer: ReturnType<typeof setInterval> | null = null;
+  const mutate = async <T>(p: Promise<T>) => {
+    const result = await p;
+    notify();
+    return result;
+  };
+
   return {
     listCases: () => request<CaseSummary[]>('GET', '/cases'),
     getCase: (caseId) => request<CaseRecord>('GET', `/cases/${id(caseId)}`),
-    submitBrief: (input: BriefSubmission) => request<CaseRecord>('POST', '/cases', input),
+    submitBrief: (input: BriefSubmission) => mutate(request<CaseRecord>('POST', '/cases', input)),
     confirmFields: (caseId, content: CampaignPageRequest) =>
-      request<CaseRecord>('POST', `/cases/${id(caseId)}/confirm`, { content }),
-    decide: (caseId, decision: Decision) => request<CaseRecord>('POST', `/cases/${id(caseId)}/decision`, decision),
+      mutate(request<CaseRecord>('POST', `/cases/${id(caseId)}/confirm`, { content })),
+    decide: (caseId, decision: Decision) => mutate(request<CaseRecord>('POST', `/cases/${id(caseId)}/decision`, decision)),
+    reset: async () => {
+      await mutate(request<unknown>('POST', '/reset', {}));
+    },
+    subscribe(listener) {
+      listeners.add(listener);
+      timer ??= setInterval(() => {
+        if (document.visibilityState === 'visible') notify();
+      }, POLL_MS);
+      return () => {
+        listeners.delete(listener);
+        if (!listeners.size && timer) {
+          clearInterval(timer);
+          timer = null;
+        }
+      };
+    },
   };
 }

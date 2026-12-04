@@ -1,7 +1,7 @@
-import sample from '../../../contracts/campaign-page-request-final-sample.json';
-import type { ActivityEntry, CaseRecord } from '../../domain/case';
-import type { CampaignPageRequest } from '../../domain/content';
-import type { Findings } from '../../domain/findings';
+import sample from '../../contracts/campaign-page-request-final-sample.json' with { type: 'json' };
+import type { ActivityEntry, CaseRecord } from '../domain/case';
+import type { CampaignPageRequest } from '../domain/content';
+import type { Findings } from '../domain/findings';
 
 /** The 140 Years brief as Opus extracts it, with its real gaps. */
 export function sampleContent(): CampaignPageRequest {

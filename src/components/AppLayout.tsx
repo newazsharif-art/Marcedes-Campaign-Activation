@@ -6,7 +6,7 @@ import FormatListBulletedIcon from '@mui/icons-material/FormatListBulleted';
 import { Box, Button, Fab, IconButton, Typography } from '@mui/material';
 import type { ReactNode } from 'react';
 import { Link as RouterLink, Outlet, useLocation, useNavigate } from 'react-router';
-import { mockApi } from '../api';
+import { api, usingMock } from '../api';
 import { useCases } from '../api/hooks';
 import { needsOwnerAction } from '../domain/case';
 import { m3 } from '../theme';
@@ -103,16 +103,22 @@ function Drawer() {
         </Typography>
         <Typography variant="caption" color="text.secondary" sx={{ lineHeight: 1.5 }}>
           All cases, people and links in this demo are made up. The 140 Years case uses the sample brief.
-          {mockApi && ' Data is kept in this browser.'}
+          {usingMock ? ' Data is kept in this browser.' : ' Data is shared by everyone using this site.'}
         </Typography>
-        {mockApi && (
+        {api.reset && (
           <Button
             size="small"
             variant="text"
-            onClick={() => {
-              if (window.confirm('Reset the demo data to the seed cases?')) {
-                mockApi?.reset();
+            onClick={async () => {
+              const message = usingMock
+                ? 'Reset the demo data to the seed cases?'
+                : 'Reset the demo data to the seed cases for everyone using this site?';
+              if (!window.confirm(message)) return;
+              try {
+                await api.reset?.();
                 navigate('/');
+              } catch (e) {
+                window.alert(`Couldn't reset: ${(e as Error).message}`);
               }
             }}
             sx={{ alignSelf: 'flex-start', minHeight: 32, px: 1, ml: -1 }}

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { toContent, toFormModel } from '../../domain/formModel';
 import { createMockApi } from './mockApi';
-import { cleanContent } from './seed';
+import { cleanContent } from '../../workflow/seed';
 
 const submission = {
   briefLink: 'https://drive.google.com/file/d/abc/view',

@@ -1,6 +1,6 @@
-import { LIMITS, PATTERNS } from '../config/limits';
-import type { FormModel } from './formModel';
-import { sectionNeedsMedia } from './formModel';
+import { LIMITS, PATTERNS } from '../config/limits.js';
+import type { FormModel } from './formModel.js';
+import { sectionNeedsMedia } from './formModel.js';
 
 /** Errors keyed by finding key (see findings.ts). An empty object means the form passes. */
 export type FieldErrors = Record<string, string>;

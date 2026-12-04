@@ -19,11 +19,14 @@ Dates without a time (`goLive`) are `YYYY-MM-DD`. No auth in the demo.
 | `GET` | `/cases/{id}` | – | `CaseRecord` | – |
 | `POST` | `/cases/{id}/confirm` | `{ "content": CampaignPageRequest }` | `CaseRecord` (status `creatingPdfAndTicket`) | 3 |
 | `POST` | `/cases/{id}/decision` | `{ "decision": "approve" }` or `{ "decision": "reject", "reason": "…" }` | `CaseRecord` | 5 |
+| `POST` | `/reset` | `{}` | `{ "ok": true }` | demo only: restores the seed cases (optional for the Opus integration) |
+
+The demo implementation of these endpoints is `server/handler.ts` (Vercel Functions under `/api`, data in Redis).
 
 Errors: non-2xx with `{ "message": "…" }`. The UI shows `message`.
-`404` unknown case · `409` case is not in the state the call needs · `422` content or reason fails validation.
+`400` body is not JSON · `404` unknown case · `409` case is not in the state the call needs · `422` content or reason fails validation.
 
-The frontend polls `GET /cases` and `GET /cases/{id}` every 5 s while a page is open (the mock pushes changes instead).
+The frontend reloads `GET /cases` / `GET /cases/{id}` right after its own changes and every 3 s while the page is visible (the in-browser mock pushes changes instead).
 
 ## BriefSubmission (step 1)
 

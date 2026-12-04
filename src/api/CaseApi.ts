@@ -23,6 +23,8 @@ export interface CaseApi {
    * push updates leave it out and the UI polls instead.
    */
   subscribe?(listener: () => void): () => void;
+  /** Demo only: restores the seed cases (POST /reset). */
+  reset?(): Promise<void>;
 }
 
 export class ApiError extends Error {

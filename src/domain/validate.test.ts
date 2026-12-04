@@ -2,7 +2,7 @@ import Ajv2020 from 'ajv/dist/2020';
 import addFormats from 'ajv-formats';
 import { describe, expect, it } from 'vitest';
 import schema from '../../contracts/campaign-page-request.schema.json';
-import { cleanContent, sampleContent, sampleFindings } from '../api/mock/seed';
+import { cleanContent, sampleContent, sampleFindings } from '../workflow/seed';
 import { getByKey, setByKey, toContent, toFormModel, type FormModel } from './formModel';
 import { validateForm } from './validate';
 

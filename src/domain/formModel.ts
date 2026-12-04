@@ -1,4 +1,4 @@
-import { PATTERNS } from '../config/limits';
+import { PATTERNS } from '../config/limits.js';
 import type { CampaignPageRequest, MediaType, QuickLink, Section, SectionType, Size } from './content';
 
 /**
