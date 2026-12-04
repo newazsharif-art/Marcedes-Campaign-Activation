@@ -7,7 +7,7 @@ import { Box, Button, Fab, IconButton, Typography } from '@mui/material';
 import type { ReactNode } from 'react';
 import { Link as RouterLink, Outlet, useLocation, useNavigate } from 'react-router';
 import { api, usingMock } from '../api';
-import { useCases } from '../api/hooks';
+import { CasesProvider, useCases } from '../api/hooks';
 import { needsOwnerAction } from '../domain/case';
 import { m3 } from '../theme';
 import { PageTitleProvider, usePageTitle } from './pageTitle';
@@ -158,6 +158,7 @@ function Header() {
  */
 export function AppLayout() {
   return (
+    <CasesProvider>
     <PageTitleProvider>
       <Box sx={{ minHeight: '100vh', display: 'flex', flexWrap: 'wrap', bgcolor: m3.surface }}>
         <Drawer />
@@ -172,5 +173,6 @@ export function AppLayout() {
         </Box>
       </Box>
     </PageTitleProvider>
+    </CasesProvider>
   );
 }

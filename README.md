@@ -26,7 +26,7 @@ npm run build      # type-check + production build into dist/
 |---|---|---|
 | API | in-browser mock (`src/api/mock/`) | HTTP → `api/*` functions → `server/handler.ts` |
 | Data | `localStorage`, per browser | Redis, **shared by everyone using the site** |
-| Updates | pushed every 0.5 s | after your own actions at once, otherwise every 3 s |
+| Updates | pushed every 0.5 s | after your own actions at once; every 3 s while Opus is working on a case, otherwise every 20 s |
 
 Both run the same workflow code (`src/workflow/caseService.ts`), so they behave alike.
 "Reset demo data" in the drawer restores the seed cases (on Vercel, for everyone).

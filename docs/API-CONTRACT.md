@@ -26,7 +26,7 @@ The demo implementation of these endpoints is `server/handler.ts` (Vercel Functi
 Errors: non-2xx with `{ "message": "…" }`. The UI shows `message`.
 `400` body is not JSON · `404` unknown case · `409` case is not in the state the call needs · `422` content or reason fails validation.
 
-The frontend reloads `GET /cases` / `GET /cases/{id}` right after its own changes and every 3 s while the page is visible (the in-browser mock pushes changes instead).
+The frontend reloads `GET /cases` / `GET /cases/{id}` right after its own changes, every 3 s while a case is Submitted / Validating / Creating PDF and ticket (changed in the last 2 min), otherwise every 20 s, and only while the page is visible (the in-browser mock pushes changes instead).
 
 ## BriefSubmission (step 1)
 
