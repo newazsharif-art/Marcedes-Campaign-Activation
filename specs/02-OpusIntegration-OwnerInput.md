@@ -58,7 +58,7 @@ From the Opus docs (link above):
 | Off-Platform Task webhook URL | `https://<app-domain>/api/opus/owner-input` |
 | Webhook header | `X-Opus-Webhook-Secret: <OPUS_WEBHOOK_SECRET>` |
 | Workflow input (new) | `workflow_input_34mff8nxb` (str), our case ID `CA-<n>`, sent by Execute Case on submit |
-| Task inputs | `workflow_input_linn6vjjn` (json_string), the output of the validation agent node, **and** `workflow_input_zp9942a8k` (str), the case ID from the workflow input `workflow_input_34mff8nxb`, passed through unchanged |
+| Task inputs | `workflow_input_linn6vjjn` (json_string), the output of the validation agent node, **and** `workflow_input_34mff8nxb` (the case ID, passed through unchanged) |
 | Task deadline | 24 hours |
 | Task outputs | the three outputs in section 7.2 |
 
@@ -74,7 +74,7 @@ Sample body: the real dispatch for execution `9c8096bc-…`, saved as `contracts
   "workflow_id": "b142d75b-fb2b-4184-868d-42830d16ba55",
   "workflow_name": "Mercedes Campaign Activation",
   "inputs": {
-    "workflow_input_zp9942a8k": { "type": "str", "value": "CA-1046" },   // added by this spec; not in the original sample
+    "workflow_input_34mff8nxb": { "type": "str", "value": "CA-1046" },   // added by this spec; not in the original sample
     "workflow_input_linn6vjjn": {
       "type": "json_string",
       "value": "{\"outcome\":\"ok\",\"content\":{…},\"findings\":{…},\"summary\":{\"blocking\":1,\"checks\":14}}"
@@ -105,12 +105,12 @@ Sample body: the real dispatch for execution `9c8096bc-…`, saved as `contracts
    "workflow_input_34mff8nxb": { "value": "CA-1046", "type": "str", "displayName": "Case ID" }
    ```
    The case number is already reserved before Initiate (spec 01, section 7, step 2), so the ID is known. Add `caseId` to `OpusCaseInputs` and to `WORKFLOW_INPUTS` in `server/opus/workflowInputs.ts`. Check the display name against the Opus workflow: it is a label only, and the variable name is what counts.
-2. **On dispatch:** the Off-Platform Task passes the value back in `inputs.workflow_input_zp9942a8k.value`. The task's input has its own variable name. If that input is missing or empty, the app falls back to `inputs.workflow_input_34mff8nxb.value`. (Changed 2026-12-07 after the first real dispatch: it had no `workflow_input_34mff8nxb` and was refused with `400`.)
+2. **On dispatch:** the Off-Platform Task passes the same input back in `inputs.workflow_input_34mff8nxb.value`.
 
 | Step | Rule |
 |---|---|
 | 1 | `workflow_id` must equal `OPUS_WORKFLOW_ID`. Otherwise `400`. |
-| 2 | `inputs.workflow_input_zp9942a8k.value`, or failing that `inputs.workflow_input_34mff8nxb.value`, must be a string matching `^CA-\d+$`. Otherwise `400` `{ "message": "The dispatch has no case ID." }`. When a dispatch is refused, the app logs the input variable names and value types it received, never the values. |
+| 2 | `inputs.workflow_input_34mff8nxb.value` must be a string matching `^CA-\d+$`. Otherwise `400` `{ "message": "The dispatch has no case ID." }`. |
 | 3 | `store.get(caseId)`. Not found: `404` `{ "message": "No case CA-<n>." }`. Opus fails the step. Nothing is stored. |
 | 4 | The case must be a real Opus case (`opusCaseId` not null). Seed and simulated cases: `409`. |
 
@@ -125,7 +125,7 @@ Sample body: the real dispatch for execution `9c8096bc-…`, saved as `contracts
 | `callback.token` | `opusTask.callbackToken` | Non-empty string. **Secret** (section 9). |
 | `callback.token_header` | `opusTask.callbackTokenHeader` | Defaults to `X-Opus-Callback-Token`. Must match `^[A-Za-z0-9-]+$`. |
 | `expected_output_schema` keys | `opusTask.outputNames` | Kept so the callback sends only declared keys (section 7.2). |
-| `inputs.workflow_input_zp9942a8k.value` (fallback `workflow_input_34mff8nxb`) | finds the case (5.1) | Not stored again; it is the case `id` |
+| `inputs.workflow_input_34mff8nxb.value` | finds the case (5.1) | Not stored again; it is the case `id` |
 | value `.outcome` | must be `"ok"` | Anything else: `422` `{ "message": "Opus did not return content for the owner." }`. Log it; the case stays in Waiting for AI validation. |
 | value `.content` | `content` | Must pass the structure check in 5.3 |
 | value `.findings` | `findings` | Cleaned as in 5.3 |
@@ -133,7 +133,7 @@ Sample body: the real dispatch for execution `9c8096bc-…`, saved as `contracts
 | value `.content.campaign.name` | stays in `content` only | `campaignName` keeps the name the market team typed. If they differ, Opus reports it as a finding (as in the sample). |
 | value `.summary` | not stored | The app counts findings itself with `countFindings`. The sample shows why: its summary says 1 blocking and 14 checks, but the findings hold 1 `invalid`, 1 `missing` and 15 `check`. |
 
-The input variable names (`workflow_input_linn6vjjn`, `workflow_input_zp9942a8k`, `workflow_input_34mff8nxb`) and the three output names live in `src/workflow/opusWorkflow.ts`, not in environment variables. The Execute Case inputs stay in `server/opus/workflowInputs.ts`.
+The input variable names `workflow_input_linn6vjjn` and `workflow_input_34mff8nxb` and the three output names go in `server/opus/workflowInputs.ts` next to the spec 01 inputs, not in environment variables.
 
 ### 5.3 Structure check and cleaning
 
@@ -302,7 +302,7 @@ export interface StoredCase extends CaseRecord {
 With a fake `OpusClient` and the sample dispatch (`contracts/opus-owner-input-dispatch.sample.json`):
 
 1. **Submit (spec 01 change):** Execute Case gets four inputs, including `workflow_input_34mff8nxb` = the new case ID.
-2. **Mapping:** the sample, with `workflow_input_zp9942a8k` set to a real Opus case in `waitingForAiValidation`, gives `waitingForOwnerInput`, 10 sections, 17 findings, `market` Malaysia, `locale` en-MY, `goLive` 2026-12-24, and an activity entry saying "Flagged 2 fields and 15 to check".
+2. **Mapping:** the sample, with `workflow_input_34mff8nxb` set to a real Opus case in `waitingForAiValidation`, gives `waitingForOwnerInput`, 10 sections, 17 findings, `market` Malaysia, `locale` en-MY, `goLive` 2026-12-24, and an activity entry saying "Flagged 2 fields and 15 to check".
 3. `GET` the case: no `opusTask`, no token anywhere in the JSON. `opusExecutionId` is set, and `ownerInputDeadline` is the dispatch time plus 24 h.
 4. **Auth:** no secret or a wrong secret gets `401`. A secret not configured gets `503`. Basic auth is **not** required on this route even when it is on.
 5. A missing or malformed case ID gets `400`. An unknown case ID gets `404`. A seed or simulated case gets `409`. An `outcome` other than `ok` gets `422`. Wrong `workflow_id` gets `400`. A callback URL on another host gets `400`. An input value that isn't JSON gets `422`. Content without `sections` gets `422`. Nothing is stored in any of these cases.
@@ -325,7 +325,7 @@ With a fake `OpusClient` and the sample dispatch (`contracts/opus-owner-input-di
 # The endpoint needs the Opus config (else 503). Submit a brief first (a real Opus case) and note its case ID
 curl -X POST http://localhost:5173/api/opus/owner-input \
   -H "Content-Type: application/json" -H "X-Opus-Webhook-Secret: dev-secret" \
-  --data @contracts/opus-owner-input-dispatch.sample.json   # with inputs.workflow_input_zp9942a8k.value set to that case ID
+  --data @contracts/opus-owner-input-dispatch.sample.json   # with inputs.workflow_input_34mff8nxb.value set to that case ID
 ```
 
 ## 13. Acceptance criteria
@@ -348,7 +348,7 @@ Answered 2026-12-07.
 | Question | Decision |
 |---|---|
 | How does Opus authenticate to the app? | Workspace webhook header `X-Opus-Webhook-Secret` = `OPUS_WEBHOOK_SECRET` (section 6.1). |
-| Which case does a dispatch belong to? | `execution_id` is not the Opus case ID. Our case ID is sent on submit as `workflow_input_34mff8nxb` and returned in the dispatch as `workflow_input_zp9942a8k` (section 5.1). |
+| Which case does a dispatch belong to? | `execution_id` is not the Opus case ID. Our case ID is sent on submit as `workflow_input_34mff8nxb` and returned in the dispatch (section 5.1). |
 | Cancel outcome / failed callback | Not in this demo. The workflow doesn't route a cancel here, and the app never sends `status: "failed"`. A non-`ok` outcome gets `422`. |
 | What is "JIRA Assignee Account ID"? | The product owner, `ownerJiraAccountId`. |
 | Verified Campaign Brief JSON | The confirmed content JSON only, without findings or summary. |

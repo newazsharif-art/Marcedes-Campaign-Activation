@@ -10,7 +10,7 @@ export const WORKFLOW_INPUTS: Record<keyof OpusCaseInputs, { variable: string; d
   ownerJiraAccountId: { variable: 'workflow_input_ab0tjz2d9', displayName: 'Assignee Account ID - Draft' },
   hubJiraAccountId: { variable: 'workflow_input_r6kb98vwy', displayName: 'Assignee Account ID - Approved' },
   /** Our case ID, passed back in the Off-Platform Task dispatch (spec 02). */
-  caseId: { variable: OWNER_INPUT_TASK.submitCaseIdInput, displayName: 'Case ID' },
+  caseId: { variable: OWNER_INPUT_TASK.caseIdInput, displayName: 'Case ID' },
 };
 
 export type OpusVariable = { value: string; type: 'str'; displayName: string };

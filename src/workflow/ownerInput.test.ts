@@ -11,7 +11,6 @@ import {
 } from './caseService';
 import { createMemoryStore } from './memoryStore';
 import type { OpusCallback, OpusCallbackBody, OpusCallbackResult, OpusClient } from './opusClient';
-import { describeDispatchInputs } from './opusOwnerInput';
 import { cleanContent } from './seed';
 
 const SETTINGS = { workflowId: 'b142d75b-fb2b-4184-868d-42830d16ba55', callbackHost: 'operator.opus.com' };
@@ -27,7 +26,7 @@ type Dispatch = typeof sample & Record<string, unknown>;
 /** The sample dispatch for `caseId`, with a known token. */
 function dispatchFor(caseId: string, patch: (d: Dispatch) => void = () => {}): Dispatch {
   const d = structuredClone(sample) as Dispatch;
-  d.inputs.workflow_input_zp9942a8k.value = caseId;
+  d.inputs.workflow_input_34mff8nxb.value = caseId;
   d.callback.token = 'tok-1';
   patch(d);
   return d;
@@ -96,8 +95,8 @@ describe('Off-Platform Task dispatch', () => {
     const { svc, id } = await setup();
     const cases: [Dispatch | unknown, number][] = [
       [dispatchFor(id, (d) => (d.workflow_id = 'other')), 400],
-      [dispatchFor(id, (d) => (d.inputs.workflow_input_zp9942a8k.value = '')), 400],
-      [dispatchFor(id, (d) => (d.inputs.workflow_input_zp9942a8k.value = 'CA-1046; drop')), 400],
+      [dispatchFor(id, (d) => (d.inputs.workflow_input_34mff8nxb.value = '')), 400],
+      [dispatchFor(id, (d) => (d.inputs.workflow_input_34mff8nxb.value = 'CA-1046; drop')), 400],
       [dispatchFor('CA-9999'), 404],
       [dispatchFor('CA-1044'), 409], // seed case, not an Opus case
       [dispatchFor(id, (d) => (d.callback.url = 'https://evil.example.com/cb')), 400],
@@ -112,21 +111,6 @@ describe('Off-Platform Task dispatch', () => {
     const c = await svc.getCase(id);
     expect(c.status).toBe('waitingForAiValidation');
     expect(c.content).toBeNull();
-  });
-
-  it('falls back to the submit variable for the case ID', async () => {
-    const { svc, id } = await setup();
-    const d = dispatchFor(id) as Record<string, any>;
-    const { workflow_input_zp9942a8k, ...rest } = d.inputs;
-    d.inputs = { ...rest, workflow_input_34mff8nxb: workflow_input_zp9942a8k };
-    expect(await svc.receiveOwnerInputTask(d)).toEqual({ caseId: id, changed: true });
-  });
-
-  it('describes the dispatch inputs without their values', () => {
-    const line = describeDispatchInputs(dispatchFor('CA-1046'));
-    expect(line).toContain('workflow_input_zp9942a8k(str, string[7])');
-    expect(line).toContain('workflow_input_linn6vjjn(json_string, string[');
-    expect(line).not.toContain('CA-1046');
   });
 
   it('answers a repeated dispatch without changing the case', async () => {

@@ -4,14 +4,8 @@
  * The Execute Case inputs (spec 01) are in server/opus/workflowInputs.ts.
  */
 export const OWNER_INPUT_TASK = {
-  /** Our case ID, sent to the workflow by Execute Case on submit (spec 01). */
-  submitCaseIdInput: 'workflow_input_34mff8nxb',
-  /**
-   * Inputs of the Off-Platform Task dispatch that may hold our case ID, in the
-   * order they are read. The task sends it as workflow_input_zp9942a8k; the
-   * submit variable is kept as a fallback.
-   */
-  dispatchCaseIdInputs: ['workflow_input_zp9942a8k', 'workflow_input_34mff8nxb'],
+  /** Our case ID, sent on submit and passed through to the task. */
+  caseIdInput: 'workflow_input_34mff8nxb',
   /** json_string: the validation agent's output ({ outcome, content, findings, summary }). */
   validationInput: 'workflow_input_linn6vjjn',
   outputs: {

@@ -1,6 +1,5 @@
 import { createCaseService, WorkflowError, type CaseService } from '../src/workflow/caseService.js';
 import { createMemoryStore } from '../src/workflow/memoryStore.js';
-import { describeDispatchInputs } from '../src/workflow/opusOwnerInput.js';
 import { checkBasicAuth, checkOpusWebhookSecret, OPUS_WEBHOOK_HEADER, safeEqual } from './auth.js';
 import { getOpusConfig, getOpusWebhookSecret } from './opus/config.js';
 import { createHttpOpusClient } from './opus/httpOpusClient.js';
@@ -96,14 +95,7 @@ async function handleOwnerInputDispatch(request: Request): Promise<Response> {
     } catch {
       throw new WorkflowError('The request body must be JSON.', 400);
     }
-    let caseId: string;
-    let changed: boolean;
-    try {
-      ({ caseId, changed } = await getService().receiveOwnerInputTask(body));
-    } catch (err) {
-      if (err instanceof WorkflowError) console.warn(`[opus] Dispatch inputs: ${describeDispatchInputs(body)}`);
-      throw err;
-    }
+    const { caseId, changed } = await getService().receiveOwnerInputTask(body);
     console.info(`[opus] Owner input task for ${caseId}${changed ? '' : ' (repeat, no change)'}.`);
     return json(200, { received: true, caseId });
   } catch (err) {

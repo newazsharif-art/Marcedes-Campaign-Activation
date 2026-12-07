@@ -94,8 +94,7 @@ export function parseOwnerInputDispatch(body: unknown, settings: OpusTaskSetting
   if (!executionId) throw new WorkflowError('The dispatch has no execution_id.', 400);
 
   const inputs = isObj(body.inputs) ? body.inputs : {};
-  const caseId =
-    OWNER_INPUT_TASK.dispatchCaseIdInputs.map((name) => str(inputValue(inputs, name))).find((v) => v.length > 0) ?? '';
+  const caseId = str(inputValue(inputs, OWNER_INPUT_TASK.caseIdInput));
   if (!PATTERNS.caseId.test(caseId)) throw new WorkflowError('The dispatch has no case ID.', 400);
 
   const cb = isObj(body.callback) ? body.callback : {};
@@ -123,21 +122,4 @@ export function parseOwnerInputDispatch(body: unknown, settings: OpusTaskSetting
   const { findings, dropped } = cleanFindings(result.findings);
 
   return { caseId, executionId, callbackUrl, callbackTokenHeader, callbackToken, outputNames, content, findings, droppedFindings: dropped };
-}
-
-/**
- * For logs when a dispatch is refused: the input variable names with their
- * declared type and the JS type of the value. Never the values themselves.
- */
-export function describeDispatchInputs(body: unknown): string {
-  if (!isObj(body) || !isObj(body.inputs)) return 'no inputs object';
-  const parts = Object.entries(body.inputs).map(([name, entry]) => {
-    if (!isObj(entry)) return `${name}(not an object)`;
-    const declared = typeof entry.type === 'string' ? entry.type : '?';
-    const v = entry.value;
-    const kind = v === null ? 'null' : Array.isArray(v) ? 'array' : typeof v;
-    const shape = typeof v === 'string' ? `${kind}[${v.length}]` : kind;
-    return `${name}(${declared}, ${shape})`;
-  });
-  return parts.length ? parts.join(', ') : 'empty inputs';
 }
