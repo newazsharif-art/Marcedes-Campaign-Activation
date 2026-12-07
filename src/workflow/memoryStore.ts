@@ -11,6 +11,8 @@ interface Snapshot {
  */
 export function createMemoryStore(storage: Storage | null = null, key = 'campaign-activation-demo:v2'): CaseStore {
   let db: Snapshot | null = null;
+  /** Case ID → lock expiry (ms). In-process only. */
+  const locks = new Map<string, number>();
 
   if (storage) {
     try {
@@ -56,8 +58,18 @@ export function createMemoryStore(storage: Storage | null = null, key = 'campaig
       const c = db?.cases.find((x) => x.opusCaseId === opusCaseId);
       return c ? clone(c) : null;
     },
+    async lock(id, ttlMs) {
+      const t = Date.now();
+      if ((locks.get(id) ?? 0) > t) return false;
+      locks.set(id, t + ttlMs);
+      return true;
+    },
+    async unlock(id) {
+      locks.delete(id);
+    },
     async clear() {
       db = null;
+      locks.clear();
       storage?.removeItem(key);
     },
   };

@@ -6,7 +6,7 @@ import { toExecutePayload } from './workflowInputs.js';
 export const OPUS_TIMEOUT_MS = 15_000;
 
 /**
- * The Opus v1 Case API over fetch. Errors carry the HTTP status but never the
+ * The Opus v1 Case API and the Off-Platform Task callback over fetch. Errors carry the HTTP status but never the
  * API key or request headers, so they are safe to log.
  */
 export function createHttpOpusClient(config: OpusConfig, fetchImpl: typeof fetch = fetch): OpusClient {
@@ -47,6 +47,26 @@ export function createHttpOpusClient(config: OpusConfig, fetchImpl: typeof fetch
 
     async cancelCase(caseId) {
       await post(`/api/v1/case/${encodeURIComponent(caseId)}/cancel`);
+    },
+
+    // Off-Platform Task callback (spec 02): only the task's own token, never x-service-key.
+    // The URL comes from the dispatch and was checked to be on the Opus host.
+    async sendCallback({ url, tokenHeader, token }, body) {
+      let res: Response;
+      try {
+        res = await fetchImpl(url, {
+          method: 'POST',
+          headers: { [tokenHeader]: token, 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+          signal: AbortSignal.timeout(OPUS_TIMEOUT_MS),
+        });
+      } catch (err) {
+        const reason = (err as Error).name === 'TimeoutError' ? 'timed out' : (err as Error).message;
+        return { ok: false, status: null, reason: `callback: ${reason}` };
+      }
+      if (res.ok) return { ok: true };
+      const detail = (await res.text().catch(() => '')).slice(0, 300);
+      return { ok: false, status: res.status, reason: `callback: HTTP ${res.status}${detail ? ` ${detail}` : ''}` };
     },
   };
 }

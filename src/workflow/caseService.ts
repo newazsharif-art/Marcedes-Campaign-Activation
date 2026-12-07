@@ -3,8 +3,11 @@
  * Used by the browser mock (localStorage) and by the Vercel API (Redis).
  *
  * With an OpusClient (spec 01), submit starts a real Opus case (Initiate +
- * Execute) and the case waits in Waiting for AI validation until Opus calls
- * back (a later spec). Without one, the Opus steps are simulated. Each pending
+ * Execute, sending our case ID) and the case waits in Waiting for AI
+ * validation until the Opus Off-Platform Task posts the validated brief
+ * (spec 02, receiveOwnerInputTask). Confirming then calls the task's callback
+ * and the case waits in Creating PDF and ticket (a later spec moves it on).
+ * Without a client, the Opus steps are simulated. Each pending
  * step is stored on the case with a due time and applied when the case is next
  * read, so this works in serverless functions (no timers between requests):
  *
@@ -16,7 +19,7 @@
  * Steps are applied with the step's due time as their timestamp, so two readers
  * applying the same step produce the same record.
  */
-import { LIMITS, PATTERNS } from '../config/limits.js';
+import { LIMITS, OPUS_OWNER_INPUT_DEADLINE_MS, PATTERNS } from '../config/limits.js';
 import type { BriefSubmission, CaseRecord, CaseSummary, Decision } from '../domain/case';
 import type { CampaignPageRequest } from '../domain/content';
 import { countFindings } from '../domain/findings.js';
@@ -33,13 +36,34 @@ import {
   sampleFindings,
   seedCases,
 } from './seed.js';
-import type { OpusClient } from './opusClient';
+import { WorkflowError } from './errors.js';
+import type { OpusClient, OpusTaskSettings } from './opusClient';
+import { parseOwnerInputDispatch } from './opusOwnerInput.js';
+import { OWNER_INPUT_TASK } from './opusWorkflow.js';
+
+export { WorkflowError };
 
 export type SimStep = 'finishValidating' | 'createTicket';
 
-/** A case as stored: the API record plus the next simulated Opus step, if any. */
+/** Off-Platform Task details from the Opus dispatch (spec 02). Storage-only: never sent to the browser. */
+export interface OpusTask {
+  executionId: string;
+  callbackUrl: string;
+  callbackTokenHeader: string;
+  /** Single-use secret. Null once the callback has succeeded. */
+  callbackToken: string | null;
+  outputNames: string[];
+  receivedAt: string;
+  /** receivedAt + 24 h: the Opus execution deadline. */
+  deadlineAt: string;
+  callbackSentAt: string | null;
+}
+
+/** A case as stored: the API record plus storage-only fields. */
 export interface StoredCase extends CaseRecord {
+  /** The next simulated Opus step, if any. */
   pending?: { step: SimStep; dueAt: number } | null;
+  opusTask?: OpusTask | null;
 }
 
 /** Storage the service needs. Implementations: memory/localStorage (browser mock), Redis (Vercel API). */
@@ -53,6 +77,9 @@ export interface CaseStore {
   seedIfEmpty(cases: StoredCase[], lastNumber: number): Promise<void>;
   /** The case started as this Opus case, if any. */
   findByOpusCaseId(opusCaseId: string): Promise<StoredCase | null>;
+  /** Takes a short-lived lock on a case. False if it is already held. */
+  lock(id: string, ttlMs: number): Promise<boolean>;
+  unlock(id: string): Promise<void>;
   /** Deletes everything. */
   clear(): Promise<void>;
 }
@@ -60,17 +87,11 @@ export interface CaseStore {
 export const STEP_MS: Record<SimStep, number> = { finishValidating: 3600, createTicket: 2600 };
 
 export const OPUS_START_FAILED = "Couldn't start the Opus workflow. Try again in a few minutes.";
+export const OPUS_CALLBACK_FAILED = "Couldn't send the confirmed fields to Opus. Try again in a few minutes.";
+export const OPUS_CLOSED = 'Opus no longer accepts input for this case. Submit the brief again to start a new case.';
+export const OPUS_DEADLINE_PASSED = 'The 24-hour window for this case has passed. Submit the brief again to start a new case.';
+const CONFIRM_LOCK_MS = 30_000;
 export const SEED_LAST_NUMBER = 1045;
-
-/** Error with an HTTP status, matching the API contract (404, 409, 422). */
-export class WorkflowError extends Error {
-  constructor(
-    message: string,
-    readonly status: number,
-  ) {
-    super(message);
-  }
-}
 
 const iso = (ms: number) => new Date(ms).toISOString();
 
@@ -81,12 +102,14 @@ function log(c: StoredCase, at: number, actor: string, text: string) {
 }
 
 /** A stored case as it may look when saved before spec 01. */
-type LegacyCase = Omit<StoredCase, 'status' | 'pending' | 'opusCaseId'> & {
+type LegacyCase = Omit<StoredCase, 'status' | 'pending' | 'opusCaseId' | 'opusExecutionId' | 'ownerInputDeadline'> & {
   ownerEmail?: string;
   hubEmail?: string;
   status: string;
   pending?: { step: string; dueAt: number } | null;
   opusCaseId?: string | null;
+  opusExecutionId?: string | null;
+  ownerInputDeadline?: string | null;
 };
 
 /**
@@ -118,6 +141,14 @@ export function upgrade(record: StoredCase): boolean {
   }
   if (c.opusCaseId === undefined) {
     c.opusCaseId = null;
+    changed = true;
+  }
+  if (c.opusExecutionId === undefined) {
+    c.opusExecutionId = null;
+    changed = true;
+  }
+  if (c.ownerInputDeadline === undefined) {
+    c.ownerInputDeadline = null;
     changed = true;
   }
   return changed;
@@ -167,7 +198,7 @@ export function advance(c: StoredCase, now: number): boolean {
 }
 
 /** Strips storage-only fields. */
-export function toRecord({ pending: _pending, ...rest }: StoredCase): CaseRecord {
+export function toRecord({ pending: _pending, opusTask: _opusTask, ...rest }: StoredCase): CaseRecord {
   return rest;
 }
 
@@ -204,6 +235,7 @@ async function startOpusCase(opus: OpusClient, id: string, input: BriefSubmissio
   }
   try {
     await opus.executeCase(caseId, {
+      caseId: id,
       briefLink: input.briefLink.trim(),
       ownerJiraAccountId: input.ownerJiraAccountId.trim(),
       hubJiraAccountId: input.hubJiraAccountId.trim(),
@@ -220,8 +252,16 @@ async function startOpusCase(opus: OpusClient, id: string, input: BriefSubmissio
   return caseId;
 }
 
-/** `opus`: the Opus Case API client, or null to simulate the Opus steps. */
-export function createCaseService(store: CaseStore, now: () => number = Date.now, opus: OpusClient | null = null) {
+/**
+ * `opus`: the Opus client, or null to simulate the Opus steps.
+ * `opusTask`: what an Off-Platform Task dispatch is checked against (spec 02); null when Opus is not configured.
+ */
+export function createCaseService(
+  store: CaseStore,
+  now: () => number = Date.now,
+  opus: OpusClient | null = null,
+  opusTask: OpusTaskSettings | null = null,
+) {
   let seeded = false;
   async function ensureSeeded() {
     if (seeded) return;
@@ -237,7 +277,99 @@ export function createCaseService(store: CaseStore, now: () => number = Date.now
     return c;
   }
 
+  /** Spec 02, section 7: call the Off-Platform Task callback, then save. Nothing is saved if Opus refuses. */
+  async function confirmWithOpus(c: StoredCase, content: CampaignPageRequest): Promise<CaseRecord> {
+    const task = c.opusTask!;
+    if (now() > Date.parse(task.deadlineAt)) throw new WorkflowError(OPUS_DEADLINE_PASSED, 409);
+    if (!opus) throw new WorkflowError(OPUS_CALLBACK_FAILED, 502);
+    if (!(await store.lock(c.id, CONFIRM_LOCK_MS))) throw new WorkflowError('This case is already being submitted.', 409);
+    try {
+      const { outputs } = OWNER_INPUT_TASK;
+      const values: Record<string, unknown> = {
+        [outputs.verifiedBrief]: JSON.stringify(content),
+        [outputs.reviewStatus]: true,
+        [outputs.assigneeAccountId]: c.ownerJiraAccountId,
+      };
+      const output_data: Record<string, unknown> = {};
+      for (const [name, value] of Object.entries(values)) {
+        if (task.outputNames.length === 0 || task.outputNames.includes(name)) output_data[name] = value;
+        else console.warn(`[opus] ${c.id}: output ${name} is not declared by the task; not sent.`);
+      }
+      const result = await opus.sendCallback(
+        { url: task.callbackUrl, tokenHeader: task.callbackTokenHeader, token: task.callbackToken! },
+        { status: 'success', output_data },
+      );
+      if (!result.ok) {
+        console.error(`[opus] Callback failed for ${c.id} (execution ${task.executionId}): ${result.reason}`);
+        if (result.status === 401 || result.status === 404) throw new WorkflowError(OPUS_CLOSED, 409);
+        throw new WorkflowError(OPUS_CALLBACK_FAILED, 502);
+      }
+      const t = now();
+      c.content = structuredClone(content);
+      c.status = 'creatingPdfAndTicket';
+      c.pending = null;
+      c.opusTask = { ...task, callbackToken: null, callbackSentAt: iso(t) };
+      log(c, t, c.ownerJiraAccountId, 'Confirmed the fields and submitted them.');
+      log(c, t, OPUS, 'Received the confirmed fields. Creating the structured PDF and the Draft ticket.');
+      await store.put(c);
+      return toRecord(c);
+    } finally {
+      await store.unlock(c.id);
+    }
+  }
+
   return {
+    /**
+     * Spec 02, section 6: the Opus Off-Platform Task posts the validated brief.
+     * Moves the case to Waiting for owner input. A repeat of the same dispatch changes nothing.
+     */
+    async receiveOwnerInputTask(body: unknown): Promise<{ caseId: string; changed: boolean }> {
+      if (!opus || !opusTask) throw new WorkflowError('Opus is not configured.', 503);
+      const d = parseOwnerInputDispatch(body, opusTask);
+      for (const key of d.droppedFindings) console.warn(`[opus] ${d.caseId}: dropped malformed finding ${key}.`);
+      await ensureSeeded();
+      const c = await store.get(d.caseId);
+      if (!c) throw new WorkflowError(`No case ${d.caseId}.`, 404);
+      advance(c, now());
+      if (!c.opusCaseId) throw new WorkflowError(`${d.caseId} is not an Opus case.`, 409);
+      if (c.status !== 'waitingForAiValidation') {
+        if (c.opusTask?.executionId === d.executionId) return { caseId: c.id, changed: false };
+        throw new WorkflowError('This case is not waiting for AI validation.', 409);
+      }
+      const t = now();
+      const at = iso(t);
+      const deadlineAt = iso(t + OPUS_OWNER_INPUT_DEADLINE_MS);
+      c.content = d.content;
+      c.findings = d.findings;
+      const text = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
+      c.market = text(d.content.campaign.market) || c.market;
+      c.locale = text(d.content.campaign.locale) || c.locale;
+      c.goLive = text(d.content.campaign.goLive) || c.goLive;
+      c.status = 'waitingForOwnerInput';
+      c.pending = null;
+      c.opusExecutionId = d.executionId;
+      c.ownerInputDeadline = deadlineAt;
+      c.opusTask = {
+        executionId: d.executionId,
+        callbackUrl: d.callbackUrl,
+        callbackTokenHeader: d.callbackTokenHeader,
+        callbackToken: d.callbackToken,
+        outputNames: d.outputNames,
+        receivedAt: at,
+        deadlineAt,
+        callbackSentAt: null,
+      };
+      const { flagged, checks } = countFindings(c.findings);
+      log(
+        c,
+        t,
+        OPUS,
+        `Extracted ${d.content.sections.length} sections. Flagged ${flagged} fields and ${checks} to check. Waiting for the product owner to confirm.`,
+      );
+      await store.put(c);
+      return { caseId: c.id, changed: true };
+    },
+
     async listCases(): Promise<CaseSummary[]> {
       await ensureSeeded();
       const all = await store.list();
@@ -270,6 +402,8 @@ export function createCaseService(store: CaseStore, now: () => number = Date.now
         goLive: opt(input.goLive),
         status: 'waitingForAiValidation',
         opusCaseId,
+        opusExecutionId: null,
+        ownerInputDeadline: null,
         createdAt: at,
         updatedAt: at,
         activity: [
@@ -302,6 +436,7 @@ export function createCaseService(store: CaseStore, now: () => number = Date.now
         throw new WorkflowError('The confirmed content is not in the expected format.', 422);
       }
       if (errorCount) throw new WorkflowError(`${errorCount} fields still need a fix.`, 422);
+      if (c.opusTask?.callbackToken) return confirmWithOpus(c, content);
       const t = now();
       c.content = structuredClone(content);
       c.status = 'creatingPdfAndTicket';

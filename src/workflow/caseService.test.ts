@@ -20,6 +20,7 @@ function fakeOpus(overrides: Partial<OpusClient> = {}) {
     initiateCase: overrides.initiateCase ?? (async (input) => (calls.initiate.push(input), { caseId: 'opus-case-1' })),
     executeCase: overrides.executeCase ?? (async (id, inputs) => void calls.execute.push([id, inputs])),
     cancelCase: overrides.cancelCase ?? (async (id) => void calls.cancel.push(id)),
+    sendCallback: overrides.sendCallback ?? (async () => ({ ok: true })),
   };
   return { client, calls };
 }
@@ -48,6 +49,7 @@ describe('submitBrief with Opus', () => {
       [
         'opus-case-1',
         {
+          caseId: 'CA-1046',
           briefLink: 'https://docs.google.com/document/d/abc/edit',
           ownerJiraAccountId: '61e5f95aeb1fb60071977049',
           hubJiraAccountId: '6405bb460d9b61193c2623f5',

@@ -5,6 +5,7 @@
  *   OPUS_API_KEY      Opus service key, sent as x-service-key (secret)
  *   OPUS_WORKFLOW_ID  the campaign activation workflow
  *   OPUS_BASE_URL     optional, defaults to https://operator.opus.com
+ *   OPUS_WEBHOOK_SECRET  shared secret Opus sends as X-Opus-Webhook-Secret on Off-Platform Task dispatches (spec 02)
  */
 export interface OpusConfig {
   baseUrl: string;
@@ -21,4 +22,9 @@ export function getOpusConfig(env: NodeJS.ProcessEnv = process.env): OpusConfig 
   if (!apiKey || !workflowId) return null;
   const baseUrl = (env.OPUS_BASE_URL?.trim() || DEFAULT_OPUS_BASE_URL).replace(/\/+$/, '');
   return { baseUrl, apiKey, workflowId };
+}
+
+/** The webhook secret for Off-Platform Task dispatches, or null when not set (the endpoint then answers 503). */
+export function getOpusWebhookSecret(env: NodeJS.ProcessEnv = process.env): string | null {
+  return env.OPUS_WEBHOOK_SECRET?.trim() || null;
 }

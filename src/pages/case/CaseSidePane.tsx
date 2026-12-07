@@ -48,6 +48,7 @@ export function CaseSidePane({ record }: { record: CaseRecord }) {
         <Box component="dl" sx={{ m: 0, display: 'flex', flexDirection: 'column', gap: 1.5 }}>
           <Item label="Case ID">{record.id}</Item>
           <Item label="Opus case">{record.opusCaseId ?? 'Simulated'}</Item>
+          {record.opusExecutionId && <Item label="Opus execution">{record.opusExecutionId}</Item>}
           <Item label="Brief file">
             <Link href={record.briefLink} target="_blank" rel="noopener" sx={{ fontWeight: 500 }}>
               Open the brief in Google Drive

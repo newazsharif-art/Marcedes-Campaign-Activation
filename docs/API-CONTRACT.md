@@ -23,12 +23,13 @@ Auth: HTTP basic authentication on every page and every `/api/*` route when `BAS
 | `GET` | `/cases/{id}` | – | `CaseRecord` | – |
 | `POST` | `/cases/{id}/confirm` | `{ "content": CampaignPageRequest }` | `CaseRecord` (status `creatingPdfAndTicket`) | 3 |
 | `POST` | `/cases/{id}/decision` | `{ "decision": "approve" }` or `{ "decision": "reject", "reason": "…" }` | `CaseRecord` | 5 |
+| `POST` | `/opus/owner-input` | Opus Off-Platform Task dispatch | `{ "received": true, "caseId": "CA-…" }` | 2 → 3, called by Opus only (spec 02) |
 | `POST` | `/reset` | `{}` | `{ "ok": true }` | demo only: restores the seed cases (optional for the Opus integration) |
 
 The demo implementation of these endpoints is `server/handler.ts` (Vercel Functions under `/api`, data in Redis).
 
 Errors: non-2xx with `{ "message": "…" }`. The UI shows `message`.
-`400` body is not JSON · `401` login missing or wrong · `404` unknown case · `409` case is not in the state the call needs · `422` content or reason fails validation · `502` Opus could not start the case (`POST /cases` only; nothing is saved).
+`400` body is not JSON · `401` login missing or wrong · `404` unknown case · `409` case is not in the state the call needs (on `/confirm` also: Opus no longer accepts input, or the 24-hour window has passed) · `422` content or reason fails validation · `502` Opus could not start the case (`POST /cases`) or could not take the confirmed fields (`/confirm`); nothing is saved.
 
 ## Opus (spec 01)
 
@@ -37,6 +38,15 @@ With `OPUS_API_KEY` and `OPUS_WORKFLOW_ID` set on the server, `POST /cases` star
 fails) and saves its ID as `opusCaseId`. The case then stays in `waitingForAiValidation` until Opus
 calls the app back (a later spec). Without them, the Opus steps are simulated. See
 `specs/01-OpusIntegrtion-SubmitBrief.md`.
+
+Execute Case also sends our case ID as `workflow_input_34mff8nxb`. When the workflow reaches its
+Off-Platform Task, Opus posts the validated brief to `POST /api/opus/owner-input`. That route skips
+basic auth and needs the header `X-Opus-Webhook-Secret` = `OPUS_WEBHOOK_SECRET`
+(`503` if not configured). The case moves to `waitingForOwnerInput` with `content` and `findings`
+from Opus. For such a case, `POST /cases/{id}/confirm` first sends the confirmed content to the Opus
+callback, then saves and moves to `creatingPdfAndTicket`. The callback URL and token are stored
+server-side only and never returned. Sample dispatch: `contracts/opus-owner-input-dispatch.sample.json`.
+See `specs/02-OpusIntegration-OwnerInput.md`.
 
 The frontend reloads `GET /cases` / `GET /cases/{id}` right after its own changes, every 3 s while a case is Waiting for AI validation / Creating PDF and ticket (changed in the last 2 min), otherwise every 20 s, and only while the page is visible (the in-browser mock pushes changes instead).
 
@@ -63,6 +73,8 @@ brief). The server checks the Drive link pattern (`https://drive.google.com/…`
   "id": "CA-1044",
   "status": "waitingForOwnerInput",   // see statuses
   "opusCaseId": "…",                 // Opus case ID, null for simulated and seed cases
+  "opusExecutionId": "…",            // Opus Off-Platform Task execution, null until Opus asks for owner input
+  "ownerInputDeadline": "…",         // ISO time; Opus stops accepting the owner's input after it (24 h), or null
   "briefLink": "…", "campaignName": "…", "ownerJiraAccountId": "…", "hubJiraAccountId": "…",
   "market": "Malaysia", "locale": "en-MY", "goLive": "2026-12-24",
   "createdAt": "…", "updatedAt": "…",

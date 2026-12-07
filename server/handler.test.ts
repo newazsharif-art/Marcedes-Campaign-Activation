@@ -125,3 +125,39 @@ describe('basic authentication', () => {
   });
 });
 
+
+describe('Opus Off-Platform Task dispatch (spec 02)', () => {
+  const dispatch = (headers: Record<string, string>, body: unknown = { workflow_id: 'x' }) =>
+    handle(new Request(BASE + '/api/opus/owner-input', { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body) }));
+
+  it('needs the webhook secret, not the basic auth login', async () => {
+    vi.stubEnv('BASIC_AUTH_USER', 'team');
+    vi.stubEnv('BASIC_AUTH_PASSWORD', 'pw');
+    vi.stubEnv('OPUS_WEBHOOK_SECRET', 'hook-secret');
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      expect((await dispatch({})).status).toBe(401);
+      expect((await dispatch({ 'X-Opus-Webhook-Secret': 'wrong' })).status).toBe(401);
+      const ok = await dispatch({ 'X-Opus-Webhook-Secret': 'hook-secret' });
+      // Past auth: without Opus config the service answers 503, never a basic auth challenge.
+      expect(ok.status).toBe(503);
+      expect(ok.headers.get('WWW-Authenticate')).toBeNull();
+      const notJson = await handle(
+        new Request(BASE + '/api/opus/owner-input', { method: 'POST', headers: { 'X-Opus-Webhook-Secret': 'hook-secret' }, body: '{nope' }),
+      );
+      expect(notJson.status).toBe(400);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it('is closed when the secret is not configured', async () => {
+    vi.stubEnv('OPUS_WEBHOOK_SECRET', '');
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      expect((await dispatch({ 'X-Opus-Webhook-Secret': '' })).status).toBe(503);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+});

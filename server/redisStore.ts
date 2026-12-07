@@ -10,6 +10,7 @@ import type { CaseStore, StoredCase } from '../src/workflow/caseService.js';
  *   ca:next        last case number (INCR gives the next one)
  *   ca:seeded      set once the seed data has been written
  *   ca:opus:<opusCaseId>  our case ID for an Opus case (spec 01)
+ *   ca:lock:<id>   short-lived lock while the owner's confirm calls Opus (spec 02)
  */
 const P = 'ca:';
 const caseKey = (id: string) => `${P}case:${id}`;
@@ -17,6 +18,7 @@ const IDS = `${P}ids`;
 const NEXT = `${P}next`;
 const SEEDED = `${P}seeded`;
 const opusKey = (opusCaseId: string) => `${P}opus:${opusCaseId}`;
+const lockKey = (id: string) => `${P}lock:${id}`;
 
 let client: Redis | null = null;
 
@@ -75,11 +77,19 @@ export function createRedisStore(): CaseStore {
       return id ? ((await redis().get<StoredCase>(caseKey(id))) ?? null) : null;
     },
 
+    async lock(id, ttlMs) {
+      return (await redis().set(lockKey(id), '1', { nx: true, px: ttlMs })) === 'OK';
+    },
+
+    async unlock(id) {
+      await redis().del(lockKey(id));
+    },
+
     async clear() {
       const ids = await redis().smembers(IDS);
       const cases = ids.length ? await redis().mget<(StoredCase | null)[]>(...ids.map(caseKey)) : [];
       const opusKeys = cases.flatMap((c) => (c?.opusCaseId ? [opusKey(c.opusCaseId)] : []));
-      const keys = [...ids.map(caseKey), ...opusKeys, IDS, NEXT, SEEDED];
+      const keys = [...ids.map(caseKey), ...ids.map(lockKey), ...opusKeys, IDS, NEXT, SEEDED];
       await redis().del(...keys);
     },
   };

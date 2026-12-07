@@ -39,7 +39,10 @@ Both run the same workflow code (`src/workflow/caseService.ts`), so they behave 
 3. Project → **Settings → Environment Variables**: add `VITE_API_BASE_URL` = `/api`
    (all environments). It is read at build time, so redeploy after adding it.
 4. Optional, for the real Opus workflow (spec 01): add `OPUS_API_KEY` (sensitive) and
-   `OPUS_WORKFLOW_ID`. Without them the Opus steps are simulated.
+   `OPUS_WORKFLOW_ID`. Without them the Opus steps are simulated. For the owner input step
+   (spec 02) also add `OPUS_WEBHOOK_SECRET` (sensitive), and in Opus set the Off-Platform Task
+   webhook URL to `https://<app-domain>/api/opus/owner-input` with the workspace header
+   `X-Opus-Webhook-Secret: <same value>`.
 5. Add `BASIC_AUTH_USER` and `BASIC_AUTH_PASSWORD` (sensitive) to put the site and the API
    behind one shared login. Without them there is no login.
 6. Redeploy. The first request seeds the 6 demo cases.
@@ -48,7 +51,7 @@ Without step 3 the deployed site still works, on the per-browser mock.
 `vercel.json` sends every non-API path to the app, so deep links work.
 
 Redis keys (prefix `ca:`): `ca:case:<id>` (case JSON), `ca:ids` (set of IDs),
-`ca:next` (case number counter), `ca:seeded`, `ca:opus:<opusCaseId>` (our case ID for an Opus case).
+`ca:next` (case number counter), `ca:seeded`, `ca:opus:<opusCaseId>` (our case ID for an Opus case), `ca:lock:<id>` (30 s lock while a confirm calls Opus).
 
 ## Simulated Opus
 

@@ -22,7 +22,7 @@ function credentials(env: NodeJS.ProcessEnv): { user: string; password: string }
 }
 
 /** Constant-time string comparison, so a wrong guess takes as long as a nearly right one. */
-function safeEqual(a: string, b: string): boolean {
+export function safeEqual(a: string, b: string): boolean {
   const x = new TextEncoder().encode(a);
   const y = new TextEncoder().encode(b);
   let diff = x.length ^ y.length;
@@ -60,4 +60,23 @@ export function checkBasicAuth(request: Request, env: NodeJS.ProcessEnv = proces
       'WWW-Authenticate': `Basic realm="${REALM}", charset="UTF-8"`,
     },
   });
+}
+
+export const OPUS_WEBHOOK_HEADER = 'X-Opus-Webhook-Secret';
+
+/**
+ * Checks an Opus Off-Platform Task dispatch (spec 02): the request must carry
+ * X-Opus-Webhook-Secret equal to `secret`. 503 when no secret is configured
+ * (the endpoint is never open), 401 when the header is missing or wrong.
+ * Returns null when the request may continue.
+ */
+export function checkOpusWebhookSecret(request: Request, secret: string | null): Response | null {
+  const reply = (status: number, message: string) =>
+    new Response(JSON.stringify({ message }), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
+  if (!secret) {
+    console.error('[opus] OPUS_WEBHOOK_SECRET is not set: refusing Off-Platform Task dispatches.');
+    return reply(503, 'Opus webhook is not configured.');
+  }
+  if (!safeEqual(request.headers.get(OPUS_WEBHOOK_HEADER) ?? '', secret)) return reply(401, 'Unauthorized.');
+  return null;
 }

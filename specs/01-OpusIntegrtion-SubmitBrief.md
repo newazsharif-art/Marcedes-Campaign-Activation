@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Implemented |
+| Status | Implemented (including the 2026-12-07 case ID amendment, section 4.4) |
 | Date | 2026-12-07 |
 | Scope | Step 1 (Submit a brief), plus basic auth for the app and the API |
 | Opus API | v1 Case API, https://developer.opus.com/api-reference/v1-case/case-introduction |
@@ -72,6 +72,11 @@ Response `201`: `{ "caseId": "<OPUS_CASE_ID>" }`. Errors: `401` (bad key), `404`
       "value": "<hubJiraAccountId>",
       "type": "str",
       "displayName": "Assignee Account ID - Approved"
+    },
+    "workflow_input_34mff8nxb": {
+      "value": "<id>",
+      "type": "str",
+      "displayName": "Case ID"
     }
   }
 }
@@ -90,8 +95,11 @@ Response `201`: `{ "success": true, "caseId": "…", "message": "Job execution s
 | `workflow_input_0i3t46uum` | Campaign Brief Document Link | Brief file link | `briefLink` |
 | `workflow_input_ab0tjz2d9` | Assignee Account ID - Draft | Product owner Jira | `ownerJiraAccountId` |
 | `workflow_input_r6kb98vwy` | Assignee Account ID - Approved | Hub person Jira | `hubJiraAccountId` |
+| `workflow_input_34mff8nxb` | Case ID | (none, set by the app) | `id` (`CA-<n>`) |
 
-Values are trimmed and sent as strings. The campaign name is not a workflow input; it goes into the Opus case title only.
+Values are trimmed and sent as strings.
+
+**Case ID (amendment, 2026-12-07).** `workflow_input_34mff8nxb` carries our case ID, for example `CA-1046`. The case number is reserved before Initiate (section 7, step 2), so the ID is known when Execute runs. Opus passes the value through the workflow to the Off-Platform Task, which sends it back to the app. Spec 02 uses it to find the case: Opus's `execution_id` is **not** the Opus case ID, so the `ca:opus:*` index can't be used for that. Check the display name against the Opus workflow: it is a label only, and the variable name is what counts. The campaign name is not a workflow input; it goes into the Opus case title only.
 
 The input variable names belong to the published workflow. They live in one constant (`server/opus/workflowInputs.ts`), not in environment variables. If the workflow's inputs change, that file changes too.
 
@@ -175,7 +183,7 @@ export interface CaseRecord extends BriefSubmission {
 ### 6.3 Redis (`server/redisStore.ts`)
 
 - The Opus case ID is saved as part of the case JSON in `ca:case:<id>`.
-- New reverse index `ca:opus:<opusCaseId>` → `CA-<n>`, written in the same pipeline as the case. When Opus calls our app in the next spec, this is how the app finds our case from an Opus case ID.
+- New reverse index `ca:opus:<opusCaseId>` → `CA-<n>`, written in the same pipeline as the case. Kept for tracking. Spec 02 finds the case by the case ID in `workflow_input_34mff8nxb` instead, because Opus's `execution_id` is not the Opus case ID.
 - `CaseStore` gains `findByOpusCaseId(opusCaseId): Promise<StoredCase | null>`. The memory and localStorage stores implement it with a scan.
 - `clear()` (demo reset) also deletes the `ca:opus:*` keys.
 
@@ -204,7 +212,7 @@ Simulation keeps working with one step: `waitingForAiValidation` → +3.6 s → 
 1. Validate the input: Drive or Docs link, campaign name, and both Jira account IDs non-empty.
 2. Reserve the case number: `id = CA-<n>` (`store.nextNumber()`).
 3. **Initiate Case** with the workflow ID, title `"<id> · <campaignName>"` and the description above. Keep `caseId`.
-4. **Execute Case** with that `caseId` and the payload from section 4.2.
+4. **Execute Case** with that `caseId` and the payload from section 4.2, including `id` as `workflow_input_34mff8nxb`.
 5. Save the case:
    - `status: 'waitingForAiValidation'`, `opusCaseId: <caseId>`, `pending: null` (no simulated step);
    - activity: `Market team – Submitted the brief.`, then `Opus – Started Opus case <caseId>. Waiting for AI validation.`
@@ -214,7 +222,7 @@ The Opus calls go through an injected client, so the service stays storage- and 
 
 ```ts
 // src/workflow/opusClient.ts (interface only; no Node APIs)
-export interface OpusCaseInputs { briefLink: string; ownerJiraAccountId: string; hubJiraAccountId: string }
+export interface OpusCaseInputs { caseId: string; briefLink: string; ownerJiraAccountId: string; hubJiraAccountId: string }
 export interface OpusClient {
   initiateCase(input: { title: string; description: string }): Promise<{ caseId: string }>;
   executeCase(caseId: string, inputs: OpusCaseInputs): Promise<void>;
@@ -268,14 +276,14 @@ The case side pane shows "Opus case" with the `opusCaseId` (or "Simulated" when 
 
 - `OPUS_API_KEY` exists only in server environment variables and in the `x-service-key` header of server-to-Opus requests. It is never sent to the browser, logged, or committed.
 - `BASIC_AUTH_PASSWORD` exists only in server environment variables. Basic auth sends credentials on every request, which is acceptable only over HTTPS; Vercel serves HTTPS only.
-- What leaves the app for Opus: the brief link and the two Jira account IDs. That is the intended data flow.
+- What leaves the app for Opus: the brief link, the two Jira account IDs and our case ID. That is the intended data flow.
 - Basic auth is a single shared login, with no per-user accounts and no audit of who did what. Good enough for the demo team; replace it with real sign-in before wider use.
 
 ## 11. Tests
 
 Unit tests with a fake `OpusClient` (in `src/workflow/caseService.test.ts` or alongside `mockApi.test.ts`):
 
-1. **Real path:** submit calls `initiateCase` once with the title `"CA-<n> · <campaignName>"`, then `executeCase` once with exactly the three payload entries in section 4.2: variable names, `type: "str"`, display names, and trimmed values from `briefLink`, `ownerJiraAccountId` and `hubJiraAccountId`.
+1. **Real path:** submit calls `initiateCase` once with the title `"CA-<n> · <campaignName>"`, then `executeCase` once with exactly the four payload entries in section 4.2: variable names, `type: "str"`, display names, and trimmed values from `briefLink`, `ownerJiraAccountId` and `hubJiraAccountId`, plus `workflow_input_34mff8nxb` = the new case ID (`CA-<n>`).
 2. The saved case has `status: 'waitingForAiValidation'`, `opusCaseId` from initiate and `pending: null`. Reading it later doesn't change its status.
 3. `findByOpusCaseId(opusCaseId)` returns the case.
 4. If initiate throws, the error is a `502` WorkflowError, `cancelCase` is not called, and no case is stored.
@@ -289,7 +297,7 @@ Existing tests are updated for the status change and the rename. `npx tsc -b` an
 
 ## 12. Acceptance criteria
 
-- [ ] With `OPUS_API_KEY` and `OPUS_WORKFLOW_ID` set, submitting a brief creates one Opus case in workflow `b142d75b-fb2b-4184-868d-42830d16ba55`. The Opus UI shows it with the three inputs filled from the form.
+- [ ] With `OPUS_API_KEY` and `OPUS_WORKFLOW_ID` set, submitting a brief creates one Opus case in workflow `b142d75b-fb2b-4184-868d-42830d16ba55`. The Opus UI shows it with the three inputs filled from the form, and the case ID in `workflow_input_34mff8nxb`.
 - [ ] The new case in our app shows **Waiting for AI validation** and the Opus case ID, and stays in that status after reloads.
 - [ ] The Opus case ID is in Redis on `ca:case:<id>`, and `ca:opus:<opusCaseId>` points back to the case.
 - [ ] If Opus is down or the key is wrong, the form shows "Couldn't start the Opus workflow…", no case is created, and the user can submit again.
@@ -312,6 +320,7 @@ Answered 2026-12-07.
 | Cancel the Opus case when execute fails after initiate? | Yes (section 7.1). |
 | Rename `ownerEmail` / `hubEmail`? | Yes: `ownerJiraAccountId` / `hubJiraAccountId` (section 6.1). |
 | Send a `callbackUrl` on Execute Case? | No. Spec 01 sends no callback URL; how Opus calls the app is decided in a later spec. |
+| Send our case ID to Opus? | Yes, as `workflow_input_34mff8nxb` (amendment, 2026-12-07; section 4.4). Needed by spec 02 to match the Off-Platform Task dispatch to the case. |
 | Who owns the basic auth login? | The project owner owns the demo username and password, sets them in Vercel and shares them with the team directly. |
 
 ## 14. Open questions

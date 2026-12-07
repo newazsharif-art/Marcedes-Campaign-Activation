@@ -12,7 +12,7 @@ const FINDING_CHIP: Record<FindingStatus, [string, Tone]> = {
   check: ['Opus: please check', 'progress'],
 };
 
-function FindingPanel({ finding }: { finding: Finding }) {
+export function FindingPanel({ finding }: { finding: Finding }) {
   const [label, tone] = FINDING_CHIP[finding.status];
   return (
     <Box sx={{ bgcolor: m3.surfaceContainerLow, borderRadius: 2, px: 1.5, py: 1.25, display: 'flex', flexDirection: 'column', gap: 0.5 }}>

@@ -60,6 +60,10 @@ export interface CaseRecord extends BriefSubmission {
   status: CaseStatus;
   /** Opus case ID from Initiate Case. Null for simulated and seed cases. */
   opusCaseId: string | null;
+  /** Opus execution of the Off-Platform Task that asked for owner input (spec 02). Null until it arrives. */
+  opusExecutionId: string | null;
+  /** ISO time after which Opus no longer accepts the owner's input (dispatch + 24 h). Null when there is no Opus task. */
+  ownerInputDeadline: string | null;
   createdAt: string;
   updatedAt: string;
   activity: ActivityEntry[];

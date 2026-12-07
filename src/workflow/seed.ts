@@ -170,6 +170,8 @@ export function seedCases(now = Date.now()): CaseRecord[] {
     goLive,
     status: 'waitingForAiValidation',
     opusCaseId: null,
+    opusExecutionId: null,
+    ownerInputDeadline: null,
     createdAt: activity[0].at,
     updatedAt: activity[activity.length - 1].at,
     activity,

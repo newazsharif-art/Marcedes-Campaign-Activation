@@ -23,7 +23,7 @@ Build the **frontend only** for the Campaign Activation demo (workflow steps 1â€
 
 ## 3. Workflow, steps 1â€“6 (demo scope)
 
-1. **Submit brief (frontend form).** Inputs: Google Drive link to the Word brief, campaign name, product owner Jira account ID, hub person Jira account ID. Submitting creates a case in Opus and starts the workflow (see `specs/01-OpusIntegrtion-SubmitBrief.md`).
+1. **Submit brief (frontend form).** Inputs: Google Drive link to the Word brief, campaign name, product owner Jira account ID, hub person Jira account ID. Submitting creates a case in Opus and starts the workflow (see `specs/01-OpusIntegrtion-SubmitBrief.md`). Opus hands the validated brief back through an Off-Platform Task, and the owner's confirm returns it to Opus (see `specs/02-OpusIntegration-OwnerInput.md`).
 2. **Extract and validate (Opus).** Opus extracts fields and validates them against the template rules. If Opus **cannot open/read the file**, it moves the case to **Cancelled** with a reason (e.g. "Couldn't open the brief file. It isn't shared with the Opus service account."). No Jira ticket is created.
 3. **Owner confirms fields (human review node 1, frontend).** Runs **every time**. The product owner gets a form prefilled with **all** extracted fields, Opus's findings highlighted, the source text from the brief and Opus's comment. Required fields and format rules are enforced in the form; submit is blocked until everything passes. There is **no separate re-validation step**.
 4. **Structured PDF + Draft Jira ticket (Opus).** Opus generates a **structured brief PDF** from the confirmed values and creates a Jira ticket in **Draft**, **unassigned**, with the PDF **attached**. The original brief is **not** attached. Output: ticket URL.

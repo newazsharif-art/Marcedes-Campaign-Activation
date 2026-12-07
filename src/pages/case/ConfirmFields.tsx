@@ -1,16 +1,19 @@
+import ErrorOutlineIcon from '@mui/icons-material/ErrorOutlined';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import WarningAmberIcon from '@mui/icons-material/WarningAmber';
 import { Alert, Box, Button, ButtonBase, Card, Collapse, Typography } from '@mui/material';
-import { useCallback, useMemo, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { Link as RouterLink } from 'react-router';
 import { api } from '../../api';
 import { Banner, ToneChip } from '../../components/common';
 import type { CaseRecord } from '../../domain/case';
 import { SECTION_TYPE_LABEL } from '../../domain/content';
-import { countFindings, type Findings } from '../../domain/findings';
+import { countFindings, type Finding, type Findings } from '../../domain/findings';
 import { getByKey, setByKey, toContent, toFormModel, type FormModel } from '../../domain/formModel';
 import { validateForm, type FieldErrors } from '../../domain/validate';
+import { formatMyt } from '../../lib/time';
 import { m3 } from '../../theme';
-import { FieldRow } from './FieldRow';
+import { FieldRow, FindingPanel } from './FieldRow';
 import { fieldDomId, inputKeys, pageFieldDefs, sectionFieldDefs, type FieldDef } from './fieldDefs';
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
@@ -35,6 +38,35 @@ function Fields({ defs, form, errors, findings, onChange }: { defs: FieldDef[]; 
   );
 }
 
+/** Opus findings whose key matches no field on the form (spec 02). Shown at the top of their card. */
+function OtherNotes({ notes }: { notes: [string, Finding][] }) {
+  if (!notes.length) return null;
+  return (
+    <Box sx={{ flex: '1 1 100%', display: 'flex', flexDirection: 'column', gap: 1 }}>
+      <Typography sx={{ fontSize: 14, fontWeight: 500 }}>Other Opus notes</Typography>
+      {notes.map(([key, f]) => (
+        <Box key={key} sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
+          <Typography variant="caption" color="text.secondary">
+            {key}
+          </Typography>
+          <FindingPanel finding={f} />
+        </Box>
+      ))}
+    </Box>
+  );
+}
+
+/** True once the Opus deadline has passed; re-checked every 30 s. */
+function useDeadlinePassed(deadline: string | null): boolean {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!deadline) return;
+    const t = setInterval(() => setNow(Date.now()), 30_000);
+    return () => clearInterval(t);
+  }, [deadline]);
+  return !!deadline && now > Date.parse(deadline);
+}
+
 /** Step 3: the product owner checks every extracted field, fixes the flagged ones and submits. */
 export function ConfirmFields({ record }: { record: CaseRecord }) {
   const [form, setForm] = useState<FormModel>(() => toFormModel(record.content!));
@@ -57,12 +89,30 @@ export function ConfirmFields({ record }: { record: CaseRecord }) {
           sec,
           defs,
           issues: keys.filter((k) => errors[k]),
-          checks: keys.filter((k) => findings[k]?.status === 'check').length,
+          // Every `check` in the section, including notes on keys with no field, so the card starts expanded.
+          checks: Object.entries(findings).filter(([k, f]) => f.status === 'check' && (keys.includes(k) || k.startsWith(`${sec.sectionId}.`))).length,
         };
       }),
     [form.sections, errors, findings],
   );
   const pageIssues = inputKeys(pageDefs).filter((k) => errors[k]);
+
+  // Findings with no matching field: by section ID, or on the Campaign and page card.
+  const otherNotes = useMemo(() => {
+    const shown = new Set([...inputKeys(pageDefs), ...sections.flatMap((s) => inputKeys(s.defs))]);
+    const sectionIds = new Set(form.sections.map((s) => s.sectionId));
+    const bySection: Record<string, [string, Finding][]> = {};
+    for (const [key, f] of Object.entries(findings)) {
+      if (shown.has(key)) continue;
+      const head = key.split('.')[0];
+      const where = sectionIds.has(head) ? head : 'page';
+      (bySection[where] ??= []).push([key, f]);
+    }
+    return bySection;
+  }, [findings, pageDefs, sections, form.sections]);
+
+  const deadline = record.ownerInputDeadline;
+  const deadlinePassed = useDeadlinePassed(deadline);
   const orderedIssues = [...pageIssues, ...sections.flatMap((s) => s.issues)];
   const issueCount = orderedIssues.length;
 
@@ -93,7 +143,7 @@ export function ConfirmFields({ record }: { record: CaseRecord }) {
 
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    if (issueCount > 0 || submitting) return;
+    if (issueCount > 0 || submitting || deadlinePassed) return;
     setSubmitting(true);
     setSubmitError('');
     try {
@@ -112,13 +162,25 @@ export function ConfirmFields({ record }: { record: CaseRecord }) {
 
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-      <Banner
-        tone="wait"
-        icon={<WarningAmberIcon />}
-        title={`Opus flagged ${plural(flagged, 'field', 'fields')} in the brief and asks you to check ${checks} more.`}
-      >
-        Check every field, fix the highlighted ones, then submit. The PDF and Jira ticket are created only from what you confirm here.
-      </Banner>
+      {deadlinePassed ? (
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
+          <Banner tone="danger" icon={<ErrorOutlineIcon />} title="The 24-hour window has passed. Submit the brief again to start a new case.">
+            Opus closed this case at {formatMyt(deadline)}. The fields below can no longer be submitted.
+          </Banner>
+          <Button variant="contained" component={RouterLink} to={`/submit?from=${record.id}`} sx={{ alignSelf: 'flex-start' }}>
+            Submit the brief again
+          </Button>
+        </Box>
+      ) : (
+        <Banner
+          tone="wait"
+          icon={<WarningAmberIcon />}
+          title={`Opus flagged ${plural(flagged, 'field', 'fields')} in the brief and asks you to check ${checks} more.`}
+        >
+          Check every field, fix the highlighted ones, then submit. The PDF and Jira ticket are created only from what you confirm here.
+          {deadline && ` Confirm by ${formatMyt(deadline)}. After that, Opus closes this case.`}
+        </Banner>
+      )}
 
       <Card
         sx={{
@@ -168,6 +230,7 @@ export function ConfirmFields({ record }: { record: CaseRecord }) {
             {chipFor(pageIssues.length, 0)}
           </Box>
           <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: '16px 20px' }}>
+            <OtherNotes notes={otherNotes.page ?? []} />
             <Fields defs={pageDefs} form={form} errors={errors} findings={findings} onChange={onChange} />
           </Box>
         </Card>
@@ -202,6 +265,7 @@ export function ConfirmFields({ record }: { record: CaseRecord }) {
               </ButtonBase>
               <Collapse in={open} timeout={200}>
                 <Box id={panelId} sx={{ px: 2.5, pt: 0.5, pb: 2.5, display: 'flex', flexWrap: 'wrap', gap: '16px 20px', borderTop: `1px solid ${m3.surfaceContainerHighest}` }}>
+                  <OtherNotes notes={otherNotes[sec.sectionId] ?? []} />
                   <Fields defs={defs} form={form} errors={errors} findings={findings} onChange={onChange} />
                 </Box>
               </Collapse>
@@ -213,8 +277,8 @@ export function ConfirmFields({ record }: { record: CaseRecord }) {
 
         <Card sx={{ px: 2.5, py: 2, display: 'flex', gap: 2, alignItems: 'center', flexWrap: 'wrap' }}>
           <Typography sx={{ flex: '1 1 240px', fontSize: 14, fontWeight: 500, color: issuesColor }}>{issuesText}</Typography>
-          <Button type="submit" variant="contained" disabled={issueCount > 0 || submitting}>
-            Confirm and submit
+          <Button type="submit" variant="contained" disabled={issueCount > 0 || submitting || deadlinePassed}>
+            {submitting ? 'Submitting…' : 'Confirm and submit'}
           </Button>
         </Card>
       </Box>
