@@ -7,37 +7,31 @@ import { PATTERNS } from '../config/limits';
 import type { BriefSubmission } from '../domain/case';
 import { m3 } from '../theme';
 
-type Key = keyof BriefSubmission;
+type FormValues = Pick<BriefSubmission, 'briefLink' | 'campaignName' | 'ownerEmail' | 'hubEmail'>;
+type Key = keyof FormValues;
 
-const FIELDS: { key: Key; label: string; type: string; placeholder: string; help: string; optional?: boolean }[] = [
+const FIELDS: { key: Key; label: string; type: string; placeholder: string; help: string }[] = [
   { key: 'briefLink', label: 'Brief file link', type: 'url', placeholder: 'https://drive.google.com/…', help: 'Google Drive link to the Word brief (.doc or .docx).' },
   { key: 'campaignName', label: 'Campaign name', type: 'text', placeholder: 'e.g. 140 Years of Innovation', help: 'Used for the case and the Jira ticket title.' },
-  { key: 'ownerEmail', label: 'Product owner email', type: 'email', placeholder: 'name@company.com', help: 'Confirms the fields and approves the ticket.' },
-  { key: 'hubEmail', label: 'Hub person email', type: 'email', placeholder: 'name@company.com', help: 'The ticket is assigned to this person once approved.' },
-  { key: 'market', label: 'Market', type: 'text', placeholder: 'e.g. Malaysia', help: 'Shown on the PDF and the ticket.', optional: true },
-  { key: 'locale', label: 'Locale', type: 'text', placeholder: 'e.g. en-MY', help: 'Language and country of the page.', optional: true },
-  { key: 'goLive', label: 'Go-live date', type: 'date', placeholder: '', help: 'Shown on the PDF and the ticket.', optional: true },
+  { key: 'ownerEmail', label: 'Product owner Jira', type: 'text', placeholder: 'Jira user', help: 'Confirms the fields and approves the ticket.' },
+  { key: 'hubEmail', label: 'Hub person Jira', type: 'text', placeholder: 'Jira user', help: 'The ticket is assigned to this person once approved.' },
 ];
 
-const EMPTY: Required<BriefSubmission> = { briefLink: '', campaignName: '', ownerEmail: '', hubEmail: '', market: '', locale: '', goLive: '' };
+const EMPTY: FormValues = { briefLink: '', campaignName: '', ownerEmail: '', hubEmail: '' };
 
-const EXAMPLE: Required<BriefSubmission> = {
+const EXAMPLE: FormValues = {
   briefLink: 'https://drive.google.com/file/d/EXAMPLE-brief/view',
   campaignName: '140 Years of Innovation',
   ownerEmail: 'product.owner@example.com',
   hubEmail: 'hub.author@example.com',
-  market: 'Malaysia',
-  locale: 'en-MY',
-  goLive: '2026-12-24',
 };
 
-function validate(v: Required<BriefSubmission>): Partial<Record<Key, string>> {
+function validate(v: FormValues): Partial<Record<Key, string>> {
   const e: Partial<Record<Key, string>> = {};
   if (!PATTERNS.driveLink.test(v.briefLink.trim())) e.briefLink = 'Paste a Google Drive link to the Word brief.';
   if (!v.campaignName.trim()) e.campaignName = 'Enter the campaign name.';
-  if (!PATTERNS.email.test(v.ownerEmail.trim())) e.ownerEmail = 'Enter a valid email address.';
-  if (!PATTERNS.email.test(v.hubEmail.trim())) e.hubEmail = 'Enter a valid email address.';
-  if (v.locale.trim() && !PATTERNS.locale.test(v.locale.trim())) e.locale = 'Use language-country, for example en-MY.';
+  if (!v.ownerEmail.trim()) e.ownerEmail = 'Enter the product owner Jira user.';
+  if (!v.hubEmail.trim()) e.hubEmail = 'Enter the hub person Jira user.';
   return e;
 }
 
@@ -52,7 +46,7 @@ export function SubmitBriefPage() {
   const [params] = useSearchParams();
   const from = params.get('from');
 
-  const [values, setValues] = useState<Required<BriefSubmission>>(from ? EMPTY : EXAMPLE);
+  const [values, setValues] = useState<FormValues>(from ? EMPTY : EXAMPLE);
   const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
   const [submitError, setSubmitError] = useState('');
@@ -69,9 +63,6 @@ export function SubmitBriefPage() {
           campaignName: c.campaignName,
           ownerEmail: c.ownerEmail,
           hubEmail: c.hubEmail,
-          market: c.market ?? '',
-          locale: c.locale ?? '',
-          goLive: c.goLive ?? '',
         });
       })
       .catch(() => live && setValues(EXAMPLE));
@@ -95,10 +86,10 @@ export function SubmitBriefPage() {
     setSubmitError('');
     try {
       const c = await api.submitBrief({
-        ...values,
-        market: values.market || undefined,
-        locale: values.locale || undefined,
-        goLive: values.goLive || undefined,
+        briefLink: values.briefLink.trim(),
+        campaignName: values.campaignName.trim(),
+        ownerEmail: values.ownerEmail.trim(),
+        hubEmail: values.hubEmail.trim(),
       });
       navigate(`/cases/${c.id}`);
     } catch (err) {
@@ -130,15 +121,14 @@ export function SubmitBriefPage() {
               <Box key={f.key} sx={{ flex: '1 1 360px', minWidth: 0 }}>
                 <TextField
                   id={`nf-${f.key}`}
-                  label={f.optional ? `${f.label} (optional)` : f.label}
+                  label={f.label}
                   type={f.type}
-                  required={!f.optional}
+                  required
                   value={values[f.key]}
                   onChange={(e) => setValues({ ...values, [f.key]: e.target.value })}
                   placeholder={f.placeholder}
                   error={!!err}
                   helperText={err ?? f.help}
-                  slotProps={{ inputLabel: f.type === 'date' ? { shrink: true } : undefined }}
                 />
               </Box>
             );

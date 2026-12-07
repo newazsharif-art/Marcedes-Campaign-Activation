@@ -134,8 +134,8 @@ function validateSubmission(input: BriefSubmission) {
   const s = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
   if (!PATTERNS.driveLink.test(s(input?.briefLink))) throw new WorkflowError('Paste a Google Drive link to the Word brief.', 422);
   if (!s(input.campaignName)) throw new WorkflowError('Enter the campaign name.', 422);
-  if (!PATTERNS.email.test(s(input.ownerEmail))) throw new WorkflowError('Enter a valid product owner email address.', 422);
-  if (!PATTERNS.email.test(s(input.hubEmail))) throw new WorkflowError('Enter a valid hub person email address.', 422);
+  if (!s(input.ownerEmail)) throw new WorkflowError('Enter the product owner Jira user.', 422);
+  if (!s(input.hubEmail)) throw new WorkflowError('Enter the hub person Jira user.', 422);
   if (s(input.locale) && !PATTERNS.locale.test(s(input.locale))) throw new WorkflowError('Use language-country for the locale, for example en-MY.', 422);
   if (s(input.goLive) && !PATTERNS.date.test(s(input.goLive))) throw new WorkflowError('Use YYYY-MM-DD for the go-live date.', 422);
 }
