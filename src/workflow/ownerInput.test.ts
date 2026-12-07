@@ -26,7 +26,7 @@ type Dispatch = typeof sample & Record<string, unknown>;
 /** The sample dispatch for `caseId`, with a known token. */
 function dispatchFor(caseId: string, patch: (d: Dispatch) => void = () => {}): Dispatch {
   const d = structuredClone(sample) as Dispatch;
-  d.inputs.workflow_input_34mff8nxb.value = caseId;
+  d.inputs.workflow_input_ugpipnbd1.value = caseId;
   d.callback.token = 'tok-1';
   patch(d);
   return d;
@@ -95,8 +95,8 @@ describe('Off-Platform Task dispatch', () => {
     const { svc, id } = await setup();
     const cases: [Dispatch | unknown, number][] = [
       [dispatchFor(id, (d) => (d.workflow_id = 'other')), 400],
-      [dispatchFor(id, (d) => (d.inputs.workflow_input_34mff8nxb.value = '')), 400],
-      [dispatchFor(id, (d) => (d.inputs.workflow_input_34mff8nxb.value = 'CA-1046; drop')), 400],
+      [dispatchFor(id, (d) => (d.inputs.workflow_input_ugpipnbd1.value = '')), 400],
+      [dispatchFor(id, (d) => (d.inputs.workflow_input_ugpipnbd1.value = 'CA-1046; drop')), 400],
       [dispatchFor('CA-9999'), 404],
       [dispatchFor('CA-1044'), 409], // seed case, not an Opus case
       [dispatchFor(id, (d) => (d.callback.url = 'https://evil.example.com/cb')), 400],
@@ -111,6 +111,14 @@ describe('Off-Platform Task dispatch', () => {
     const c = await svc.getCase(id);
     expect(c.status).toBe('waitingForAiValidation');
     expect(c.content).toBeNull();
+  });
+
+  it('reads the case ID only from workflow_input_ugpipnbd1', async () => {
+    const { svc, id } = await setup();
+    const d = dispatchFor(id) as Record<string, any>;
+    const { workflow_input_ugpipnbd1, ...rest } = d.inputs;
+    d.inputs = { ...rest, workflow_input_34mff8nxb: workflow_input_ugpipnbd1 };
+    expect(await statusOf(svc.receiveOwnerInputTask(d))).toBe(400);
   });
 
   it('answers a repeated dispatch without changing the case', async () => {

@@ -99,7 +99,7 @@ Response `201`: `{ "success": true, "caseId": "…", "message": "Job execution s
 
 Values are trimmed and sent as strings.
 
-**Case ID (amendment, 2026-12-07).** `workflow_input_34mff8nxb` carries our case ID, for example `CA-1046`. The case number is reserved before Initiate (section 7, step 2), so the ID is known when Execute runs. Opus passes the value through the workflow to the Off-Platform Task, which sends it back to the app. Spec 02 uses it to find the case: Opus's `execution_id` is **not** the Opus case ID, so the `ca:opus:*` index can't be used for that. Check the display name against the Opus workflow: it is a label only, and the variable name is what counts. The campaign name is not a workflow input; it goes into the Opus case title only.
+**Case ID (amendment, 2026-12-07).** `workflow_input_34mff8nxb` carries our case ID, for example `CA-1046`. The case number is reserved before Initiate (section 7, step 2), so the ID is known when Execute runs. Opus passes the value through the workflow to the Off-Platform Task, which sends it back to the app as `workflow_input_ugpipnbd1`. Spec 02 uses it to find the case: Opus's `execution_id` is **not** the Opus case ID, so the `ca:opus:*` index can't be used for that. Check the display name against the Opus workflow: it is a label only, and the variable name is what counts. The campaign name is not a workflow input; it goes into the Opus case title only.
 
 The input variable names belong to the published workflow. They live in one constant (`server/opus/workflowInputs.ts`), not in environment variables. If the workflow's inputs change, that file changes too.
 
@@ -183,7 +183,7 @@ export interface CaseRecord extends BriefSubmission {
 ### 6.3 Redis (`server/redisStore.ts`)
 
 - The Opus case ID is saved as part of the case JSON in `ca:case:<id>`.
-- New reverse index `ca:opus:<opusCaseId>` → `CA-<n>`, written in the same pipeline as the case. Kept for tracking. Spec 02 finds the case by the case ID in `workflow_input_34mff8nxb` instead, because Opus's `execution_id` is not the Opus case ID.
+- New reverse index `ca:opus:<opusCaseId>` → `CA-<n>`, written in the same pipeline as the case. Kept for tracking. Spec 02 finds the case by the case ID the dispatch returns in `workflow_input_ugpipnbd1` instead, because Opus's `execution_id` is not the Opus case ID.
 - `CaseStore` gains `findByOpusCaseId(opusCaseId): Promise<StoredCase | null>`. The memory and localStorage stores implement it with a scan.
 - `clear()` (demo reset) also deletes the `ca:opus:*` keys.
 

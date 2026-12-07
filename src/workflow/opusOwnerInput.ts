@@ -94,7 +94,7 @@ export function parseOwnerInputDispatch(body: unknown, settings: OpusTaskSetting
   if (!executionId) throw new WorkflowError('The dispatch has no execution_id.', 400);
 
   const inputs = isObj(body.inputs) ? body.inputs : {};
-  const caseId = str(inputValue(inputs, OWNER_INPUT_TASK.caseIdInput));
+  const caseId = str(inputValue(inputs, OWNER_INPUT_TASK.dispatchCaseIdInput));
   if (!PATTERNS.caseId.test(caseId)) throw new WorkflowError('The dispatch has no case ID.', 400);
 
   const cb = isObj(body.callback) ? body.callback : {};
