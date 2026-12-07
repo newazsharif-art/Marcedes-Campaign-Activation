@@ -13,7 +13,7 @@ export function stepStates(record: Pick<CaseRecord, 'status' | 'cancellation'>):
   const opusCancelled = record.status === 'cancelled' && record.cancellation?.by === 'opus';
   const current = opusCancelled
     ? 2
-    : ({ submitted: 2, validating: 2, waitingForOwnerInput: 3, creatingPdfAndTicket: 4, waitingForApproval: 5, approved: 7, cancelled: 7 } as const)[record.status];
+    : ({ waitingForAiValidation: 2, waitingForOwnerInput: 3, creatingPdfAndTicket: 4, waitingForApproval: 5, approved: 7, cancelled: 7 } as const)[record.status];
 
   return LABELS.map((_, i) => {
     const n = i + 1;

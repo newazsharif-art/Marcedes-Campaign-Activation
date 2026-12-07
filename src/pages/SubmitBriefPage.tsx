@@ -7,31 +7,31 @@ import { PATTERNS } from '../config/limits';
 import type { BriefSubmission } from '../domain/case';
 import { m3 } from '../theme';
 
-type FormValues = Pick<BriefSubmission, 'briefLink' | 'campaignName' | 'ownerEmail' | 'hubEmail'>;
+type FormValues = Pick<BriefSubmission, 'briefLink' | 'campaignName' | 'ownerJiraAccountId' | 'hubJiraAccountId'>;
 type Key = keyof FormValues;
 
 const FIELDS: { key: Key; label: string; type: string; placeholder: string; help: string }[] = [
   { key: 'briefLink', label: 'Brief file link', type: 'url', placeholder: 'https://drive.google.com/…', help: 'Google Drive link to the Word brief (.doc or .docx).' },
   { key: 'campaignName', label: 'Campaign name', type: 'text', placeholder: 'e.g. 140 Years of Innovation', help: 'Used for the case and the Jira ticket title.' },
-  { key: 'ownerEmail', label: 'Product owner Jira', type: 'text', placeholder: 'Jira user', help: 'Confirms the fields and approves the ticket.' },
-  { key: 'hubEmail', label: 'Hub person Jira', type: 'text', placeholder: 'Jira user', help: 'The ticket is assigned to this person once approved.' },
+  { key: 'ownerJiraAccountId', label: 'Product owner Jira', type: 'text', placeholder: 'Jira account ID', help: 'Jira account ID, e.g. 61e5f95aeb1fb60071977049. Confirms the fields and approves the ticket.' },
+  { key: 'hubJiraAccountId', label: 'Hub person Jira', type: 'text', placeholder: 'Jira account ID', help: 'Jira account ID, e.g. 6405bb460d9b61193c2623f5. The ticket is assigned to this person once approved.' },
 ];
 
-const EMPTY: FormValues = { briefLink: '', campaignName: '', ownerEmail: '', hubEmail: '' };
+const EMPTY: FormValues = { briefLink: '', campaignName: '', ownerJiraAccountId: '', hubJiraAccountId: '' };
 
 const EXAMPLE: FormValues = {
-  briefLink: 'https://drive.google.com/file/d/EXAMPLE-brief/view',
+  briefLink: 'https://docs.google.com/document/d/1_0QPwnWDaVCc2Ls9vCTdBIQOrPcLn2L6/edit',
   campaignName: '140 Years of Innovation',
-  ownerEmail: 'product.owner@example.com',
-  hubEmail: 'hub.author@example.com',
+  ownerJiraAccountId: '61e5f95aeb1fb60071977049',
+  hubJiraAccountId: '6405bb460d9b61193c2623f5',
 };
 
 function validate(v: FormValues): Partial<Record<Key, string>> {
   const e: Partial<Record<Key, string>> = {};
   if (!PATTERNS.driveLink.test(v.briefLink.trim())) e.briefLink = 'Paste a Google Drive link to the Word brief.';
   if (!v.campaignName.trim()) e.campaignName = 'Enter the campaign name.';
-  if (!v.ownerEmail.trim()) e.ownerEmail = 'Enter the product owner Jira user.';
-  if (!v.hubEmail.trim()) e.hubEmail = 'Enter the hub person Jira user.';
+  if (!v.ownerJiraAccountId.trim()) e.ownerJiraAccountId = 'Enter the product owner Jira account ID.';
+  if (!v.hubJiraAccountId.trim()) e.hubJiraAccountId = 'Enter the hub person Jira account ID.';
   return e;
 }
 
@@ -61,8 +61,8 @@ export function SubmitBriefPage() {
         setValues({
           briefLink: c.briefLink,
           campaignName: c.campaignName,
-          ownerEmail: c.ownerEmail,
-          hubEmail: c.hubEmail,
+          ownerJiraAccountId: c.ownerJiraAccountId,
+          hubJiraAccountId: c.hubJiraAccountId,
         });
       })
       .catch(() => live && setValues(EXAMPLE));
@@ -88,8 +88,8 @@ export function SubmitBriefPage() {
       const c = await api.submitBrief({
         briefLink: values.briefLink.trim(),
         campaignName: values.campaignName.trim(),
-        ownerEmail: values.ownerEmail.trim(),
-        hubEmail: values.hubEmail.trim(),
+        ownerJiraAccountId: values.ownerJiraAccountId.trim(),
+        hubJiraAccountId: values.hubJiraAccountId.trim(),
       });
       navigate(`/cases/${c.id}`);
     } catch (err) {
@@ -144,7 +144,7 @@ export function SubmitBriefPage() {
             Cancel
           </Button>
           <Button variant="contained" type="submit" disabled={busy}>
-            Submit brief
+            {busy ? 'Submitting…' : 'Submit brief'}
           </Button>
         </Box>
       </Card>

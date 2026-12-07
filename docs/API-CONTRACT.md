@@ -8,13 +8,17 @@ TypeScript source of truth: `src/domain/case.ts`, `src/domain/content.ts`, `src/
 Content JSON schema: `contracts/campaign-page-request.schema.json`.
 
 All timestamps are ISO 8601 in UTC (`2026-12-03T02:05:00.000Z`). The UI shows them in MYT (UTC+8).
-Dates without a time (`goLive`) are `YYYY-MM-DD`. No auth in the demo.
+Dates without a time (`goLive`) are `YYYY-MM-DD`.
+
+Auth: HTTP basic authentication on every page and every `/api/*` route when `BASIC_AUTH_USER` and
+`BASIC_AUTH_PASSWORD` are set on the server (`server/auth.ts`). Without the login: `401` with
+`WWW-Authenticate: Basic`. The browser sends the login on every same-origin request once given.
 
 ## Endpoints
 
 | Method | Path | Body | Returns | Step |
 |---|---|---|---|---|
-| `POST` | `/cases` | `BriefSubmission` | `CaseRecord` (status `submitted`) | 1 |
+| `POST` | `/cases` | `BriefSubmission` | `CaseRecord` (status `waitingForAiValidation`) | 1 |
 | `GET` | `/cases` | – | `CaseSummary[]` | – |
 | `GET` | `/cases/{id}` | – | `CaseRecord` | – |
 | `POST` | `/cases/{id}/confirm` | `{ "content": CampaignPageRequest }` | `CaseRecord` (status `creatingPdfAndTicket`) | 3 |
@@ -24,25 +28,33 @@ Dates without a time (`goLive`) are `YYYY-MM-DD`. No auth in the demo.
 The demo implementation of these endpoints is `server/handler.ts` (Vercel Functions under `/api`, data in Redis).
 
 Errors: non-2xx with `{ "message": "…" }`. The UI shows `message`.
-`400` body is not JSON · `404` unknown case · `409` case is not in the state the call needs · `422` content or reason fails validation.
+`400` body is not JSON · `401` login missing or wrong · `404` unknown case · `409` case is not in the state the call needs · `422` content or reason fails validation · `502` Opus could not start the case (`POST /cases` only; nothing is saved).
 
-The frontend reloads `GET /cases` / `GET /cases/{id}` right after its own changes, every 3 s while a case is Submitted / Validating / Creating PDF and ticket (changed in the last 2 min), otherwise every 20 s, and only while the page is visible (the in-browser mock pushes changes instead).
+## Opus (spec 01)
+
+With `OPUS_API_KEY` and `OPUS_WORKFLOW_ID` set on the server, `POST /cases` starts a real Opus case
+(Case API: Initiate, then Execute with the brief link and the two Jira account IDs; Cancel if Execute
+fails) and saves its ID as `opusCaseId`. The case then stays in `waitingForAiValidation` until Opus
+calls the app back (a later spec). Without them, the Opus steps are simulated. See
+`specs/01-OpusIntegrtion-SubmitBrief.md`.
+
+The frontend reloads `GET /cases` / `GET /cases/{id}` right after its own changes, every 3 s while a case is Waiting for AI validation / Creating PDF and ticket (changed in the last 2 min), otherwise every 20 s, and only while the page is visible (the in-browser mock pushes changes instead).
 
 ## BriefSubmission (step 1)
 
 ```json
 {
-  "briefLink": "https://drive.google.com/file/d/…/view",
+  "briefLink": "https://docs.google.com/document/d/…/edit",
   "campaignName": "140 Years of Innovation",
-  "ownerEmail": "product.owner@example.com",
-  "hubEmail": "hub.author@example.com",
-  "market": "Malaysia",
-  "locale": "en-MY",
-  "goLive": "2026-12-24"
+  "ownerJiraAccountId": "61e5f95aeb1fb60071977049",
+  "hubJiraAccountId": "6405bb460d9b61193c2623f5"
 }
 ```
-`market`, `locale`, `goLive` are optional. The frontend checks the Drive link pattern
-(`https://drive.google.com/…` or `https://docs.google.com/…`), the email format and the locale format.
+`ownerJiraAccountId` and `hubJiraAccountId` are Jira account IDs; they only need to be non-empty.
+`market`, `locale`, `goLive` are optional and no longer sent by the form (Opus reads them from the
+brief). The server checks the Drive link pattern (`https://drive.google.com/…` or
+`https://docs.google.com/…`), the campaign name and the two account IDs. The old names
+`ownerEmail` / `hubEmail` are not accepted.
 
 ## CaseRecord
 
@@ -50,7 +62,8 @@ The frontend reloads `GET /cases` / `GET /cases/{id}` right after its own change
 {
   "id": "CA-1044",
   "status": "waitingForOwnerInput",   // see statuses
-  "briefLink": "…", "campaignName": "…", "ownerEmail": "…", "hubEmail": "…",
+  "opusCaseId": "…",                 // Opus case ID, null for simulated and seed cases
+  "briefLink": "…", "campaignName": "…", "ownerJiraAccountId": "…", "hubJiraAccountId": "…",
   "market": "Malaysia", "locale": "en-MY", "goLive": "2026-12-24",
   "createdAt": "…", "updatedAt": "…",
   "activity": [ { "at": "…", "actor": "Opus", "text": "Started extracting and validating the brief." } ],
@@ -58,22 +71,21 @@ The frontend reloads `GET /cases` / `GET /cases/{id}` right after its own change
   "findings": { /* see Findings */ },
   "jira": { "key": "CAMP-219", "status": "Draft", "url": "https://…/browse/CAMP-219", "assignee": null },
   "pdfUrl": "https://…/structured-brief-CA-1044.pdf",
-  "approval": { "by": "product.owner@example.com", "at": "…" },          // or null
+  "approval": { "by": "61e5f95aeb1fb60071977049", "at": "…" },          // or null
   "cancellation": { "by": "opus" | "owner", "reason": "…", "at": "…" }  // or null
 }
 ```
 
-- `activity[].actor` is `"Opus"`, `"Market team"` (the submitter) or a person's email.
+- `activity[].actor` is `"Opus"`, `"Market team"` (the submitter) or a person's Jira account ID.
 - `content` holds the extracted values while the case waits for the owner, and the
   owner-confirmed values from step 3 on. The PDF preview is rendered from it.
 - `CaseSummary` (from `GET /cases`) is the same without `content` and `findings`.
 
-### Statuses (7, no "Failed")
+### Statuses (6, no "Failed")
 
 | `status` | Label | Jira |
 |---|---|---|
-| `submitted` | Submitted | – |
-| `validating` | Validating | – |
+| `waitingForAiValidation` | Waiting for AI validation | – |
 | `waitingForOwnerInput` | Waiting for owner input | – |
 | `creatingPdfAndTicket` | Creating PDF and ticket | – |
 | `waitingForApproval` | Waiting for approval | `Draft`, unassigned |

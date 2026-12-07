@@ -85,7 +85,7 @@ export function DashboardPage() {
               <Box sx={{ flex: '1 1 220px', minWidth: 0 }}>
                 <Typography>{c.campaignName}</Typography>
                 <Typography variant="body2" color="text.secondary" sx={{ overflowWrap: 'anywhere' }}>
-                  {c.id} · waiting for {c.ownerEmail}
+                  {c.id} · waiting for {c.ownerJiraAccountId}
                 </Typography>
               </Box>
               <StatusChip status={c.status} />

@@ -2,12 +2,14 @@
  * The case workflow (steps 1–6) behind the API contract, independent of storage.
  * Used by the browser mock (localStorage) and by the Vercel API (Redis).
  *
- * The Opus steps are simulated. Each pending step is stored on the case with a
- * due time and applied when the case is next read, so this works in serverless
- * functions (no timers between requests):
+ * With an OpusClient (spec 01), submit starts a real Opus case (Initiate +
+ * Execute) and the case waits in Waiting for AI validation until Opus calls
+ * back (a later spec). Without one, the Opus steps are simulated. Each pending
+ * step is stored on the case with a due time and applied when the case is next
+ * read, so this works in serverless functions (no timers between requests):
  *
- *   submit  → +1.2 s Validating → +2.4 s Waiting for owner input
- *                                 (or Cancelled if the link contains "not-shared")
+ *   submit  → Waiting for AI validation → +3.6 s Waiting for owner input
+ *             (or Cancelled if the link contains "not-shared")
  *   confirm → Creating PDF and ticket → +2.6 s Waiting for approval (Draft ticket)
  *   decide  → Approved (ticket Open, assigned to hub) or Cancelled (ticket Cancelled)
  *
@@ -31,8 +33,9 @@ import {
   sampleFindings,
   seedCases,
 } from './seed.js';
+import type { OpusClient } from './opusClient';
 
-export type SimStep = 'startValidating' | 'finishValidating' | 'createTicket';
+export type SimStep = 'finishValidating' | 'createTicket';
 
 /** A case as stored: the API record plus the next simulated Opus step, if any. */
 export interface StoredCase extends CaseRecord {
@@ -48,11 +51,15 @@ export interface CaseStore {
   nextNumber(): Promise<number>;
   /** Writes the seed data once; no-op if the store already has data. */
   seedIfEmpty(cases: StoredCase[], lastNumber: number): Promise<void>;
+  /** The case started as this Opus case, if any. */
+  findByOpusCaseId(opusCaseId: string): Promise<StoredCase | null>;
   /** Deletes everything. */
   clear(): Promise<void>;
 }
 
-export const STEP_MS: Record<SimStep, number> = { startValidating: 1200, finishValidating: 2400, createTicket: 2600 };
+export const STEP_MS: Record<SimStep, number> = { finishValidating: 3600, createTicket: 2600 };
+
+export const OPUS_START_FAILED = "Couldn't start the Opus workflow. Try again in a few minutes.";
 export const SEED_LAST_NUMBER = 1045;
 
 /** Error with an HTTP status, matching the API contract (404, 409, 422). */
@@ -73,18 +80,57 @@ function log(c: StoredCase, at: number, actor: string, text: string) {
   c.updatedAt = stamp;
 }
 
+/** A stored case as it may look when saved before spec 01. */
+type LegacyCase = Omit<StoredCase, 'status' | 'pending' | 'opusCaseId'> & {
+  ownerEmail?: string;
+  hubEmail?: string;
+  status: string;
+  pending?: { step: string; dueAt: number } | null;
+  opusCaseId?: string | null;
+};
+
+/**
+ * Brings a record saved before spec 01 up to date: `ownerEmail` / `hubEmail`
+ * become the Jira account ID fields, `submitted` / `validating` become
+ * `waitingForAiValidation`, and `opusCaseId` defaults to null. Returns true if
+ * the record changed.
+ */
+export function upgrade(record: StoredCase): boolean {
+  const c = record as unknown as LegacyCase;
+  let changed = false;
+  if (c.ownerEmail !== undefined) {
+    c.ownerJiraAccountId ??= c.ownerEmail;
+    delete c.ownerEmail;
+    changed = true;
+  }
+  if (c.hubEmail !== undefined) {
+    c.hubJiraAccountId ??= c.hubEmail;
+    delete c.hubEmail;
+    changed = true;
+  }
+  if (c.status === 'submitted' || c.status === 'validating') {
+    c.status = 'waitingForAiValidation';
+    changed = true;
+  }
+  if (c.pending?.step === 'startValidating') {
+    c.pending = { step: 'finishValidating', dueAt: c.pending.dueAt + 2400 };
+    changed = true;
+  }
+  if (c.opusCaseId === undefined) {
+    c.opusCaseId = null;
+    changed = true;
+  }
+  return changed;
+}
+
 /** Applies every pending step that is due by `now`. Returns true if the case changed. */
 export function advance(c: StoredCase, now: number): boolean {
-  let changed = false;
+  let changed = upgrade(c);
   while (c.pending && c.pending.dueAt <= now) {
     const { step, dueAt } = c.pending;
     c.pending = null;
     changed = true;
-    if (step === 'startValidating') {
-      c.status = 'validating';
-      log(c, dueAt, OPUS, 'Started extracting and validating the brief.');
-      c.pending = { step: 'finishValidating', dueAt: dueAt + STEP_MS.finishValidating };
-    } else if (step === 'finishValidating') {
+    if (step === 'finishValidating') {
       if (/not-shared/i.test(c.briefLink)) {
         c.status = 'cancelled';
         c.cancellation = { by: 'opus', reason: CANNOT_OPEN_REASON, at: iso(dueAt) };
@@ -134,13 +180,48 @@ function validateSubmission(input: BriefSubmission) {
   const s = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
   if (!PATTERNS.driveLink.test(s(input?.briefLink))) throw new WorkflowError('Paste a Google Drive link to the Word brief.', 422);
   if (!s(input.campaignName)) throw new WorkflowError('Enter the campaign name.', 422);
-  if (!s(input.ownerEmail)) throw new WorkflowError('Enter the product owner Jira user.', 422);
-  if (!s(input.hubEmail)) throw new WorkflowError('Enter the hub person Jira user.', 422);
+  if (!s(input.ownerJiraAccountId)) throw new WorkflowError('Enter the product owner Jira account ID.', 422);
+  if (!s(input.hubJiraAccountId)) throw new WorkflowError('Enter the hub person Jira account ID.', 422);
   if (s(input.locale) && !PATTERNS.locale.test(s(input.locale))) throw new WorkflowError('Use language-country for the locale, for example en-MY.', 422);
   if (s(input.goLive) && !PATTERNS.date.test(s(input.goLive))) throw new WorkflowError('Use YYYY-MM-DD for the go-live date.', 422);
 }
 
-export function createCaseService(store: CaseStore, now: () => number = Date.now) {
+/**
+ * Starts the Opus case: Initiate, then Execute. If Execute fails, cancels the
+ * initiated case. Any failure becomes a 502 with OPUS_START_FAILED. No retries,
+ * so a failed submit never leaves two running Opus cases.
+ */
+async function startOpusCase(opus: OpusClient, id: string, input: BriefSubmission): Promise<string> {
+  let caseId: string;
+  try {
+    ({ caseId } = await opus.initiateCase({
+      title: `${id} · ${input.campaignName.trim()}`,
+      description: 'Campaign page brief submitted from Campaign Activation.',
+    }));
+  } catch (err) {
+    console.error(`[opus] Initiate Case failed for ${id}: ${(err as Error).message}`);
+    throw new WorkflowError(OPUS_START_FAILED, 502);
+  }
+  try {
+    await opus.executeCase(caseId, {
+      briefLink: input.briefLink.trim(),
+      ownerJiraAccountId: input.ownerJiraAccountId.trim(),
+      hubJiraAccountId: input.hubJiraAccountId.trim(),
+    });
+  } catch (err) {
+    console.error(`[opus] Execute Case failed for ${id} (Opus case ${caseId}): ${(err as Error).message}`);
+    try {
+      await opus.cancelCase(caseId);
+    } catch (cancelErr) {
+      console.error(`[opus] Cancel Case failed; Opus case ${caseId} is orphaned: ${(cancelErr as Error).message}`);
+    }
+    throw new WorkflowError(OPUS_START_FAILED, 502);
+  }
+  return caseId;
+}
+
+/** `opus`: the Opus Case API client, or null to simulate the Opus steps. */
+export function createCaseService(store: CaseStore, now: () => number = Date.now, opus: OpusClient | null = null) {
   let seeded = false;
   async function ensureSeeded() {
     if (seeded) return;
@@ -173,29 +254,39 @@ export function createCaseService(store: CaseStore, now: () => number = Date.now
       validateSubmission(input);
       await ensureSeeded();
       const num = await store.nextNumber();
+      const id = `CA-${num}`;
+      const opusCaseId = opus ? await startOpusCase(opus, id, input) : null;
       const t = now();
       const at = iso(t);
       const opt = (v?: string) => v?.trim() || undefined;
       const c: StoredCase = {
-        id: `CA-${num}`,
+        id,
         briefLink: input.briefLink.trim(),
         campaignName: input.campaignName.trim(),
-        ownerEmail: input.ownerEmail.trim(),
-        hubEmail: input.hubEmail.trim(),
+        ownerJiraAccountId: input.ownerJiraAccountId.trim(),
+        hubJiraAccountId: input.hubJiraAccountId.trim(),
         market: opt(input.market),
         locale: opt(input.locale),
         goLive: opt(input.goLive),
-        status: 'submitted',
+        status: 'waitingForAiValidation',
+        opusCaseId,
         createdAt: at,
         updatedAt: at,
-        activity: [{ at, actor: MARKET_TEAM, text: 'Submitted the brief.' }],
+        activity: [
+          { at, actor: MARKET_TEAM, text: 'Submitted the brief.' },
+          {
+            at,
+            actor: OPUS,
+            text: opusCaseId ? `Started Opus case ${opusCaseId}. Waiting for AI validation.` : 'Started extracting and validating the brief.',
+          },
+        ],
         content: null,
         findings: {},
         jira: null,
         pdfUrl: null,
         approval: null,
         cancellation: null,
-        pending: { step: 'startValidating', dueAt: t + STEP_MS.startValidating },
+        pending: opusCaseId ? null : { step: 'finishValidating', dueAt: t + STEP_MS.finishValidating },
       };
       await store.put(c);
       return toRecord(c);
@@ -214,7 +305,7 @@ export function createCaseService(store: CaseStore, now: () => number = Date.now
       const t = now();
       c.content = structuredClone(content);
       c.status = 'creatingPdfAndTicket';
-      log(c, t, c.ownerEmail, 'Confirmed the fields and submitted them.');
+      log(c, t, c.ownerJiraAccountId, 'Confirmed the fields and submitted them.');
       c.pending = { step: 'createTicket', dueAt: t + STEP_MS.createTicket };
       await store.put(c);
       return toRecord(c);
@@ -226,16 +317,16 @@ export function createCaseService(store: CaseStore, now: () => number = Date.now
       const t = now();
       if (decision?.decision === 'approve') {
         c.status = 'approved';
-        c.jira = { ...c.jira, status: 'Open', assignee: c.hubEmail };
-        c.approval = { by: c.ownerEmail, at: iso(t) };
-        log(c, t, c.ownerEmail, `Approved. ${c.jira.key} is Open and assigned to ${c.hubEmail}.`);
+        c.jira = { ...c.jira, status: 'Open', assignee: c.hubJiraAccountId };
+        c.approval = { by: c.ownerJiraAccountId, at: iso(t) };
+        log(c, t, c.ownerJiraAccountId, `Approved. ${c.jira.key} is Open and assigned to ${c.hubJiraAccountId}.`);
       } else if (decision?.decision === 'reject') {
         const reason = typeof decision.reason === 'string' ? decision.reason.trim() : '';
         if (reason.length < LIMITS.rejectReasonMin) throw new WorkflowError('Give a reason for rejecting.', 422);
         c.status = 'cancelled';
         c.jira = { ...c.jira, status: 'Cancelled' };
         c.cancellation = { by: 'owner', reason, at: iso(t) };
-        log(c, t, c.ownerEmail, `Rejected. ${c.jira.key} was cancelled. Reason: “${reason}”`);
+        log(c, t, c.ownerJiraAccountId, `Rejected. ${c.jira.key} was cancelled. Reason: “${reason}”`);
       } else {
         throw new WorkflowError('Decision must be "approve" or "reject".', 422);
       }

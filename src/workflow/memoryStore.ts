@@ -52,6 +52,10 @@ export function createMemoryStore(storage: Storage | null = null, key = 'campaig
       db = { lastNumber, cases: clone(cases) };
       save();
     },
+    async findByOpusCaseId(opusCaseId) {
+      const c = db?.cases.find((x) => x.opusCaseId === opusCaseId);
+      return c ? clone(c) : null;
+    },
     async clear() {
       db = null;
       storage?.removeItem(key);

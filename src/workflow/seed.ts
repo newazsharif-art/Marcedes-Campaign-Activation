@@ -132,6 +132,20 @@ export function pdfUrlFor(caseId: string) {
   return `https://files.example.com/opus/structured-brief-${caseId}.pdf`;
 }
 
+/** Example Jira account IDs for the seed cases (24 hex characters, like real ones). */
+const OWNER_ID: Record<string, string> = {
+  sg: '61e5f95aeb1fb60071970001',
+  kr: '61e5f95aeb1fb60071970002',
+  my: '61e5f95aeb1fb60071970003',
+  th: '61e5f95aeb1fb60071970004',
+};
+const HUB_ID: Record<string, string> = {
+  sg: '6405bb460d9b61193c260001',
+  kr: '6405bb460d9b61193c260002',
+  my: '6405bb460d9b61193c260003',
+  th: '6405bb460d9b61193c260004',
+};
+
 /** Seed cases, one or more in every status, with timestamps relative to `now`. */
 export function seedCases(now = Date.now()): CaseRecord[] {
   const at = (minAgo: number) => new Date(now - minAgo * 60_000).toISOString();
@@ -149,12 +163,13 @@ export function seedCases(now = Date.now()): CaseRecord[] {
     id: `CA-${num}`,
     briefLink: `https://drive.google.com/file/d/EXAMPLE-${num}/view`,
     campaignName: name,
-    ownerEmail: `owner.${cc}@example.com`,
-    hubEmail: `hub.${cc}@example.com`,
+    ownerJiraAccountId: OWNER_ID[cc],
+    hubJiraAccountId: HUB_ID[cc],
     market,
     locale,
     goLive,
-    status: 'submitted',
+    status: 'waitingForAiValidation',
+    opusCaseId: null,
     createdAt: activity[0].at,
     updatedAt: activity[activity.length - 1].at,
     activity,
@@ -178,7 +193,7 @@ export function seedCases(now = Date.now()): CaseRecord[] {
   c1040.status = 'cancelled';
   c1040.cancellation = { by: 'opus', reason: CANNOT_OPEN_REASON, at: at(2899) };
 
-  const kr = 'owner.kr@example.com';
+  const kr = OWNER_ID.kr;
   const c1041 = base(1041, 'Autumn Test Drive Days', 'Korea', 'ko-KR', '2026-12-12', 'kr', [
     ev(1900, MARKET_TEAM, 'Submitted the brief.'),
     ev(1899, OPUS, 'Started extracting and validating the brief.'),
@@ -195,24 +210,24 @@ export function seedCases(now = Date.now()): CaseRecord[] {
     cancellation: { by: 'owner', reason: "The CTA link points to last year's offer page.", at: at(1700) },
   });
 
-  const sg = 'owner.sg@example.com';
+  const sg = OWNER_ID.sg;
   const c1042 = base(1042, 'Summer Service Campaign', 'Singapore', 'en-SG', '2027-01-08', 'sg', [
     ev(1500, MARKET_TEAM, 'Submitted the brief.'),
     ev(1499, OPUS, 'Started extracting and validating the brief.'),
     ev(1496, OPUS, 'Flagged 1 field. Waiting for the product owner to confirm.'),
     ev(1400, sg, 'Confirmed the fields and submitted them.'),
     ev(1396, OPUS, 'Created Draft ticket CAMP-217 with the structured PDF attached. Waiting for approval.'),
-    ev(1380, sg, 'Approved. CAMP-217 is Open and assigned to hub.sg@example.com.'),
+    ev(1380, sg, `Approved. CAMP-217 is Open and assigned to ${HUB_ID.sg}.`),
   ]);
   Object.assign(c1042, {
     status: 'approved',
     content: cleanContent('Summer Service Campaign', 'Singapore', 'en-SG', '2027-01-08', 'summer-service-campaign'),
-    jira: ticket(1042, 'Open', 'hub.sg@example.com'),
+    jira: ticket(1042, 'Open', HUB_ID.sg),
     pdfUrl: pdfUrlFor('CA-1042'),
     approval: { by: sg, at: at(1380) },
   });
 
-  const my = 'owner.my@example.com';
+  const my = OWNER_ID.my;
   const c1043 = base(1043, 'Year-End Offers', 'Malaysia', 'en-MY', '2026-12-20', 'my', [
     ev(300, MARKET_TEAM, 'Submitted the brief.'),
     ev(299, OPUS, 'Started extracting and validating the brief.'),
@@ -234,17 +249,16 @@ export function seedCases(now = Date.now()): CaseRecord[] {
   ]);
   Object.assign(c1044, {
     status: 'waitingForOwnerInput',
-    ownerEmail: 'product.owner@example.com',
-    hubEmail: 'hub.author@example.com',
+    ownerJiraAccountId: '61e5f95aeb1fb60071977049',
+    hubJiraAccountId: '6405bb460d9b61193c2623f5',
     content: sampleContent(),
     findings: sampleFindings(),
   });
 
   const c1045 = base(1045, 'New Model Preview', 'Thailand', 'th-TH', '2027-02-10', 'th', [
     ev(4, MARKET_TEAM, 'Submitted the brief.'),
-    ev(3, OPUS, 'Started extracting and validating the brief.'),
+    ev(4, OPUS, 'Started extracting and validating the brief.'),
   ]);
-  c1045.status = 'validating';
 
   return [c1040, c1041, c1042, c1043, c1044, c1045];
 }

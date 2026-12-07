@@ -57,7 +57,7 @@ export function PdfPreview({ record, content }: { record: CaseRecord; content: C
           </Typography>
           <Typography sx={{ fontSize: 13, color: 'text.secondary', overflowWrap: 'anywhere' }}>
             Case {record.id} · Market {content.campaign.market} · Locale {content.campaign.locale} · Go-live {formatDate(content.campaign.goLive)} · Owner{' '}
-            {record.ownerEmail}
+            {record.ownerJiraAccountId}
           </Typography>
         </Box>
 

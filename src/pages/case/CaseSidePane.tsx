@@ -47,13 +47,14 @@ export function CaseSidePane({ record }: { record: CaseRecord }) {
         <Typography variant="h3">Case details</Typography>
         <Box component="dl" sx={{ m: 0, display: 'flex', flexDirection: 'column', gap: 1.5 }}>
           <Item label="Case ID">{record.id}</Item>
+          <Item label="Opus case">{record.opusCaseId ?? 'Simulated'}</Item>
           <Item label="Brief file">
             <Link href={record.briefLink} target="_blank" rel="noopener" sx={{ fontWeight: 500 }}>
               Open the brief in Google Drive
             </Link>
           </Item>
-          <Item label="Product owner">{record.ownerEmail}</Item>
-          <Item label="Hub person">{record.hubEmail}</Item>
+          <Item label="Product owner (Jira)">{record.ownerJiraAccountId}</Item>
+          <Item label="Hub person (Jira)">{record.hubJiraAccountId}</Item>
           <Item label="Market and locale">
             {record.market || 'Not given'} · {record.locale || 'Not given'}
           </Item>

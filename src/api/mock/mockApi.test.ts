@@ -6,8 +6,8 @@ import { cleanContent } from '../../workflow/seed';
 const submission = {
   briefLink: 'https://drive.google.com/file/d/abc/view',
   campaignName: 'Test Campaign',
-  ownerEmail: 'po@example.com',
-  hubEmail: 'hub@example.com',
+  ownerJiraAccountId: 'po@example.com',
+  hubJiraAccountId: 'hub@example.com',
   locale: 'en-MY',
 };
 
@@ -24,7 +24,7 @@ describe('mock API', () => {
     const p = api.listCases();
     await settle(200);
     const statuses = new Set((await p).map((c) => c.status));
-    expect([...statuses].sort()).toEqual(['approved', 'cancelled', 'validating', 'waitingForApproval', 'waitingForOwnerInput']);
+    expect([...statuses].sort()).toEqual(['approved', 'cancelled', 'waitingForAiValidation', 'waitingForApproval', 'waitingForOwnerInput']);
   });
 
   it('runs a case through steps 1–6 (approve)', async () => {
@@ -32,7 +32,8 @@ describe('mock API', () => {
     const sub = api.submitBrief(submission);
     await settle(200);
     const created = await sub;
-    expect(created.status).toBe('submitted');
+    expect(created.status).toBe('waitingForAiValidation');
+    expect(created.opusCaseId).toBeNull();
 
     await settle(4000);
     let c = await (async () => {

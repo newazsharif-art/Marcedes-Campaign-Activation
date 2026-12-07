@@ -1,5 +1,8 @@
 import { createCaseService, WorkflowError, type CaseService } from '../src/workflow/caseService.js';
 import { createMemoryStore } from '../src/workflow/memoryStore.js';
+import { checkBasicAuth } from './auth.js';
+import { getOpusConfig } from './opus/config.js';
+import { createHttpOpusClient } from './opus/httpOpusClient.js';
 import { createRedisStore } from './redisStore.js';
 
 /**
@@ -12,9 +15,18 @@ import { createRedisStore } from './redisStore.js';
  *   POST /api/reset                 (demo only: restores the seed data)
  */
 let service: CaseService | null = null;
-/** Redis, except `CASE_STORE=memory` (local `npm run dev:api` without Redis; data is lost on restart). */
-const getService = () =>
-  (service ??= createCaseService(process.env.CASE_STORE === 'memory' ? createMemoryStore() : createRedisStore()));
+/**
+ * Redis, except `CASE_STORE=memory` (local `npm run dev:api` without Redis; data is lost on restart).
+ * Real Opus when OPUS_API_KEY and OPUS_WORKFLOW_ID are set, otherwise simulated Opus steps.
+ */
+function getService(): CaseService {
+  if (service) return service;
+  const store = process.env.CASE_STORE === 'memory' ? createMemoryStore() : createRedisStore();
+  const opusConfig = getOpusConfig();
+  console.info(opusConfig ? `[opus] Real Opus, workflow ${opusConfig.workflowId}.` : '[opus] OPUS_API_KEY / OPUS_WORKFLOW_ID not set: simulating Opus.');
+  service = createCaseService(store, Date.now, opusConfig ? createHttpOpusClient(opusConfig) : null);
+  return service;
+}
 
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), {
@@ -42,6 +54,8 @@ export async function handle(request: Request): Promise<Response> {
   const url = new URL(request.url);
   const path = url.pathname.replace(/\/+$/, '');
   const method = request.method;
+  const denied = checkBasicAuth(request);
+  if (denied) return denied;
   try {
     const svc = getService();
 

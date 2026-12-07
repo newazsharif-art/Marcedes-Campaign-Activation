@@ -38,13 +38,17 @@ Both run the same workflow code (`src/workflow/caseService.ts`), so they behave 
    `KV_REST_API_URL` and `KV_REST_API_TOKEN`.
 3. Project → **Settings → Environment Variables**: add `VITE_API_BASE_URL` = `/api`
    (all environments). It is read at build time, so redeploy after adding it.
-4. Redeploy. The first request seeds the 6 demo cases.
+4. Optional, for the real Opus workflow (spec 01): add `OPUS_API_KEY` (sensitive) and
+   `OPUS_WORKFLOW_ID`. Without them the Opus steps are simulated.
+5. Add `BASIC_AUTH_USER` and `BASIC_AUTH_PASSWORD` (sensitive) to put the site and the API
+   behind one shared login. Without them there is no login.
+6. Redeploy. The first request seeds the 6 demo cases.
 
 Without step 3 the deployed site still works, on the per-browser mock.
 `vercel.json` sends every non-API path to the app, so deep links work.
 
 Redis keys (prefix `ca:`): `ca:case:<id>` (case JSON), `ca:ids` (set of IDs),
-`ca:next` (case number counter), `ca:seeded`.
+`ca:next` (case number counter), `ca:seeded`, `ca:opus:<opusCaseId>` (our case ID for an Opus case).
 
 ## Simulated Opus
 
@@ -57,7 +61,7 @@ Seed cases, one in every state:
 | CA-1042 | Approved (ticket Open) |
 | CA-1043 | Waiting for approval |
 | CA-1044 | Waiting for owner input: the 140 Years brief with its real gaps (10 to fix, 2 to check) |
-| CA-1045 | Validating (stays there, to show the screen) |
+| CA-1045 | Waiting for AI validation (stays there, to show the screen) |
 
 A new submission moves on by itself: about 4 s to "Waiting for owner input", about 3 s from
 confirm to "Waiting for approval". Each pending step is stored on the case with a due time

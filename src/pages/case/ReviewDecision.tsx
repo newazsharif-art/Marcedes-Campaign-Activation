@@ -28,7 +28,7 @@ export function ReviewDecision({ record }: { record: CaseRecord }) {
     <Box component="section" aria-label="Your decision" sx={{ bgcolor: m3.surfaceContainerLow, borderRadius: 3, p: 2.5, display: 'flex', flexDirection: 'column', gap: 1.75 }}>
       <Typography variant="h3">Your decision</Typography>
       <Typography variant="body2" color="text.secondary">
-        Review the PDF below and the Draft ticket {record.jira?.key}. Approving opens the ticket and assigns it to {record.hubEmail}. Rejecting cancels it and ends this
+        Review the PDF below and the Draft ticket {record.jira?.key}. Approving opens the ticket and assigns it to {record.hubJiraAccountId}. Rejecting cancels it and ends this
         case.
       </Typography>
       {!rejecting ? (

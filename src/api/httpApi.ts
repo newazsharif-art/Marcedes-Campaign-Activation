@@ -9,7 +9,7 @@ const IDLE_POLL_MS = 20_000;
 /** Keep polling fast this long after the last sign of work (an own action or an active case). */
 const FAST_AFTER_ACTIVITY_MS = 10_000;
 /** A case Opus is working on, and changed recently (a real Opus step updates within seconds). */
-const ACTIVE_STATUSES: CaseStatus[] = ['submitted', 'validating', 'creatingPdfAndTicket'];
+const ACTIVE_STATUSES: CaseStatus[] = ['waitingForAiValidation', 'creatingPdfAndTicket'];
 const ACTIVE_WINDOW_MS = 2 * 60_000;
 const isActive = (c: CaseSummary) => ACTIVE_STATUSES.includes(c.status) && Date.now() - Date.parse(c.updatedAt) < ACTIVE_WINDOW_MS;
 

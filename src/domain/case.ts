@@ -1,10 +1,9 @@
 import type { CampaignPageRequest } from './content';
 import type { Findings } from './findings';
 
-/** The 7 case statuses. There is no "Failed" status. */
+/** The 6 case statuses. There is no "Failed" status. */
 export type CaseStatus =
-  | 'submitted'
-  | 'validating'
+  | 'waitingForAiValidation'
   | 'waitingForOwnerInput'
   | 'creatingPdfAndTicket'
   | 'waitingForApproval'
@@ -17,11 +16,11 @@ export interface JiraTicket {
   key: string;
   status: JiraStatus;
   url: string;
-  /** Email of the assignee; null while the ticket is Draft (unassigned). */
+  /** Jira account ID of the assignee; null while the ticket is Draft (unassigned). */
   assignee: string | null;
 }
 
-/** Who wrote an activity entry: Opus, the market team (submitter) or a person by email. */
+/** Who wrote an activity entry: Opus, the market team (submitter) or a person by Jira account ID. */
 export interface ActivityEntry {
   /** ISO 8601 timestamp (UTC). Shown in MYT. */
   at: string;
@@ -45,8 +44,10 @@ export interface Approval {
 export interface BriefSubmission {
   briefLink: string;
   campaignName: string;
-  ownerEmail: string;
-  hubEmail: string;
+  /** Jira account ID of the product owner. Draft ticket assignee in Opus. */
+  ownerJiraAccountId: string;
+  /** Jira account ID of the hub person. Assigned once the ticket is approved. */
+  hubJiraAccountId: string;
   market?: string;
   locale?: string;
   /** YYYY-MM-DD */
@@ -57,6 +58,8 @@ export interface BriefSubmission {
 export interface CaseRecord extends BriefSubmission {
   id: string;
   status: CaseStatus;
+  /** Opus case ID from Initiate Case. Null for simulated and seed cases. */
+  opusCaseId: string | null;
   createdAt: string;
   updatedAt: string;
   activity: ActivityEntry[];
@@ -75,8 +78,7 @@ export type CaseSummary = Omit<CaseRecord, 'content' | 'findings'>;
 export type Decision = { decision: 'approve' } | { decision: 'reject'; reason: string };
 
 export const STATUS_LABEL: Record<CaseStatus, string> = {
-  submitted: 'Submitted',
-  validating: 'Validating',
+  waitingForAiValidation: 'Waiting for AI validation',
   waitingForOwnerInput: 'Waiting for owner input',
   creatingPdfAndTicket: 'Creating PDF and ticket',
   waitingForApproval: 'Waiting for approval',
@@ -88,7 +90,7 @@ export const STATUS_LABEL: Record<CaseStatus, string> = {
 export type StatusGroup = 'inProgress' | 'ownerInput' | 'approval' | 'approved' | 'cancelled';
 
 export const STATUS_GROUPS: { key: StatusGroup; label: string; statuses: CaseStatus[] }[] = [
-  { key: 'inProgress', label: 'In progress', statuses: ['submitted', 'validating', 'creatingPdfAndTicket'] },
+  { key: 'inProgress', label: 'In progress', statuses: ['waitingForAiValidation', 'creatingPdfAndTicket'] },
   { key: 'ownerInput', label: 'Waiting for owner input', statuses: ['waitingForOwnerInput'] },
   { key: 'approval', label: 'Waiting for approval', statuses: ['waitingForApproval'] },
   { key: 'approved', label: 'Approved', statuses: ['approved'] },

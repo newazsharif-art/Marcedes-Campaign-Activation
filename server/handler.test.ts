@@ -34,15 +34,16 @@ describe('API handler', () => {
     const created = await call('POST', '/api/cases', {
       briefLink: 'https://drive.google.com/file/d/x/view',
       campaignName: 'API Test',
-      ownerEmail: 'po@example.com',
-      hubEmail: 'hub@example.com',
+      ownerJiraAccountId: 'po@example.com',
+      hubJiraAccountId: 'hub@example.com',
     });
     expect(created.status).toBe(201);
     expect(created.body.id).toBe('CA-1046');
     expect(created.body.pending).toBeUndefined(); // storage-only field is not exposed
 
+    expect(created.body.status).toBe('waitingForAiValidation');
     clock += 1500;
-    expect((await call('GET', '/api/cases/CA-1046')).body.status).toBe('validating');
+    expect((await call('GET', '/api/cases/CA-1046')).body.status).toBe('waitingForAiValidation');
     clock += 3000;
     const waiting = await call('GET', '/api/cases/CA-1046');
     expect(waiting.body.status).toBe('waitingForOwnerInput');
@@ -89,3 +90,38 @@ describe('API handler', () => {
     expect(body).toHaveLength(6);
   });
 });
+
+describe('basic authentication', () => {
+  const env = { BASIC_AUTH_USER: 'team', BASIC_AUTH_PASSWORD: 'pa:ss' };
+  const basic = (u: string, p: string) => 'Basic ' + btoa(`${u}:${p}`);
+  const get = (authorization?: string) =>
+    handle(new Request(BASE + '/api/cases', { headers: authorization ? { authorization } : undefined }));
+
+  it('asks for the login when it is missing or wrong', async () => {
+    vi.stubEnv('BASIC_AUTH_USER', env.BASIC_AUTH_USER);
+    vi.stubEnv('BASIC_AUTH_PASSWORD', env.BASIC_AUTH_PASSWORD);
+    try {
+      for (const res of [await get(), await get(basic('team', 'wrong')), await get(basic('other', 'pa:ss')), await get('Bearer x')]) {
+        expect(res.status).toBe(401);
+        expect(res.headers.get('WWW-Authenticate')).toMatch(/^Basic realm=/);
+      }
+      expect((await get(basic('team', 'pa:ss'))).status).toBe(200);
+      const reset = await handle(new Request(BASE + '/api/reset', { method: 'POST' }));
+      expect(reset.status).toBe(401);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it('is off when the variables are not set', async () => {
+    vi.stubEnv('BASIC_AUTH_USER', '');
+    vi.stubEnv('BASIC_AUTH_PASSWORD', '');
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      expect((await get()).status).toBe(200);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+});
+

@@ -23,7 +23,7 @@ Build the **frontend only** for the Campaign Activation demo (workflow steps 1â€
 
 ## 3. Workflow, steps 1â€“6 (demo scope)
 
-1. **Submit brief (frontend form).** Inputs: Google Drive link to the Word brief, campaign name, product owner email, hub person email, optional market, locale (e.g. `en-MY`) and go-live date. Submitting creates a case in Opus and starts the workflow.
+1. **Submit brief (frontend form).** Inputs: Google Drive link to the Word brief, campaign name, product owner Jira account ID, hub person Jira account ID. Submitting creates a case in Opus and starts the workflow (see `specs/01-OpusIntegrtion-SubmitBrief.md`).
 2. **Extract and validate (Opus).** Opus extracts fields and validates them against the template rules. If Opus **cannot open/read the file**, it moves the case to **Cancelled** with a reason (e.g. "Couldn't open the brief file. It isn't shared with the Opus service account."). No Jira ticket is created.
 3. **Owner confirms fields (human review node 1, frontend).** Runs **every time**. The product owner gets a form prefilled with **all** extracted fields, Opus's findings highlighted, the source text from the brief and Opus's comment. Required fields and format rules are enforced in the form; submit is blocked until everything passes. There is **no separate re-validation step**.
 4. **Structured PDF + Draft Jira ticket (Opus).** Opus generates a **structured brief PDF** from the confirmed values and creates a Jira ticket in **Draft**, **unassigned**, with the PDF **attached**. The original brief is **not** attached. Output: ticket URL.
@@ -38,15 +38,14 @@ Build the **frontend only** for the Campaign Activation demo (workflow steps 1â€
 
 | Status | When |
 |---|---|
-| Submitted | Case created |
-| Validating | Opus extracting and validating |
+| Waiting for AI validation | Case created; Opus extracting and validating |
 | Waiting for owner input | Step 3 form waiting for the owner |
 | Creating PDF and ticket | Step 4 running |
 | Waiting for approval | Step 5 waiting for the owner |
 | Approved (ticket Open) | Approved in step 6 |
 | Cancelled | Owner rejected in step 5, **or** Opus couldn't open the brief in step 2 |
 
-Dashboard / filter groups: In progress (Submitted, Validating, Creating PDF and ticket), Waiting for owner input, Waiting for approval, Approved, Cancelled.
+Dashboard / filter groups: In progress (Waiting for AI validation, Creating PDF and ticket), Waiting for owner input, Waiting for approval, Approved, Cancelled.
 
 **Jira statuses (3):** Draft (step 4), Open (approved), Cancelled (rejected).
 
@@ -109,7 +108,7 @@ The Opus integration spec will map to these, so write them before the screens:
   - `GET /cases`, `GET /cases/{id}` (incl. status, activity, content JSON, findings, Jira key/status/url, pdf url)
   - `POST /cases/{id}/confirm` (confirmed content JSON) â€” step 3
   - `POST /cases/{id}/decision` `{ decision: "approve"|"reject", reason? }` â€” step 5
-- **Case record** (not part of the content JSON): id, status, owner/hub emails, brief link, timestamps, activity[], jira {key,status,url,assignee}, pdfUrl, cancel reason/by.
+- **Case record** (not part of the content JSON): id, status, owner/hub Jira account IDs, Opus case ID, brief link, timestamps, activity[], jira {key,status,url,assignee}, pdfUrl, cancel reason/by.
 - **Mock layer:** seed cases in every status from the sample JSON; simulate status progression with timers; a link containing `not-shared` makes the mock cancel the case as "Opus couldn't open the brief".
 
 ## 8. Out of scope for this build

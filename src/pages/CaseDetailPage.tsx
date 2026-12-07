@@ -15,10 +15,9 @@ import { PdfPreview } from './case/PdfPreview';
 import { ReviewDecision } from './case/ReviewDecision';
 
 const WORKING: Partial<Record<CaseRecord['status'], [string, string]>> = {
-  submitted: ['Case created', 'This case is now in the Opus workflow. Opus opens the brief from Google Drive next.'],
-  validating: [
-    'Opus is reading the brief',
-    'It extracts every field and checks it against the template rules. The product owner is emailed when the fields are ready to confirm.',
+  waitingForAiValidation: [
+    'Waiting for AI validation',
+    'Opus is reading the brief and checking it against the campaign page template. The product owner is notified when the fields are ready to confirm.',
   ],
   creatingPdfAndTicket: [
     'Creating the structured PDF and Draft ticket',
@@ -72,14 +71,14 @@ function MainColumn({ record }: { record: CaseRecord }) {
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2.5 }}>
       {status === 'approved' && (
-        <Banner tone="success" icon={<CheckCircleOutlineIcon />} title={`Approved. ${jira?.key} is Open and assigned to ${record.hubEmail}.`}>
-          Approved by {record.approval?.by ?? record.ownerEmail} on {formatMyt(record.approval?.at)}. Jira has notified the hub. The decision is recorded on the ticket as a
+        <Banner tone="success" icon={<CheckCircleOutlineIcon />} title={`Approved. ${jira?.key} is Open and assigned to ${record.hubJiraAccountId}.`}>
+          Approved by {record.approval?.by ?? record.ownerJiraAccountId} on {formatMyt(record.approval?.at)}. Jira has notified the hub. The decision is recorded on the ticket as a
           comment.
         </Banner>
       )}
       {ownerCancelled && (
         <Banner tone="danger" icon={<CancelOutlinedIcon />} title={`Cancelled. The product owner rejected ${jira?.key} and this case has ended.`}>
-          Reason: “{cancellation.reason}”. Rejected by {record.ownerEmail} on {formatMyt(cancellation.at)}.
+          Reason: “{cancellation.reason}”. Rejected by {record.ownerJiraAccountId} on {formatMyt(cancellation.at)}.
         </Banner>
       )}
       {status === 'waitingForApproval' && <ReviewDecision key={record.id} record={record} />}

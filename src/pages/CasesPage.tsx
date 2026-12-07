@@ -113,7 +113,7 @@ export function CasesPage() {
               </Box>
               <span role="cell">{c.campaignName}</span>
               <Box role="cell" sx={{ color: 'text.secondary', overflowWrap: 'anywhere' }}>
-                {c.ownerEmail}
+                {c.ownerJiraAccountId}
               </Box>
               <Box role="cell" sx={{ justifySelf: 'start' }}>
                 <StatusChip status={c.status} />

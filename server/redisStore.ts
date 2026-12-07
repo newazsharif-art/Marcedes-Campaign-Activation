@@ -9,12 +9,14 @@ import type { CaseStore, StoredCase } from '../src/workflow/caseService.js';
  *   ca:ids         set of case IDs
  *   ca:next        last case number (INCR gives the next one)
  *   ca:seeded      set once the seed data has been written
+ *   ca:opus:<opusCaseId>  our case ID for an Opus case (spec 01)
  */
 const P = 'ca:';
 const caseKey = (id: string) => `${P}case:${id}`;
 const IDS = `${P}ids`;
 const NEXT = `${P}next`;
 const SEEDED = `${P}seeded`;
+const opusKey = (opusCaseId: string) => `${P}opus:${opusCaseId}`;
 
 let client: Redis | null = null;
 
@@ -49,7 +51,9 @@ export function createRedisStore(): CaseStore {
     },
 
     async put(c) {
-      await redis().pipeline().set(caseKey(c.id), c).sadd(IDS, c.id).exec();
+      const p = redis().pipeline().set(caseKey(c.id), c).sadd(IDS, c.id);
+      if (c.opusCaseId) p.set(opusKey(c.opusCaseId), c.id);
+      await p.exec();
     },
 
     async nextNumber() {
@@ -66,9 +70,16 @@ export function createRedisStore(): CaseStore {
       await p.exec();
     },
 
+    async findByOpusCaseId(opusCaseId) {
+      const id = await redis().get<string>(opusKey(opusCaseId));
+      return id ? ((await redis().get<StoredCase>(caseKey(id))) ?? null) : null;
+    },
+
     async clear() {
       const ids = await redis().smembers(IDS);
-      const keys = [...ids.map(caseKey), IDS, NEXT, SEEDED];
+      const cases = ids.length ? await redis().mget<(StoredCase | null)[]>(...ids.map(caseKey)) : [];
+      const opusKeys = cases.flatMap((c) => (c?.opusCaseId ? [opusKey(c.opusCaseId)] : []));
+      const keys = [...ids.map(caseKey), ...opusKeys, IDS, NEXT, SEEDED];
       await redis().del(...keys);
     },
   };
