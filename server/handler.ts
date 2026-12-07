@@ -1,6 +1,6 @@
 import { createCaseService, WorkflowError, type CaseService } from '../src/workflow/caseService.js';
 import { createMemoryStore } from '../src/workflow/memoryStore.js';
-import { checkBasicAuth, checkOpusWebhookSecret } from './auth.js';
+import { checkBasicAuth, checkOpusWebhookSecret, OPUS_WEBHOOK_HEADER, safeEqual } from './auth.js';
 import { getOpusConfig, getOpusWebhookSecret } from './opus/config.js';
 import { createHttpOpusClient } from './opus/httpOpusClient.js';
 import { createRedisStore } from './redisStore.js';
@@ -15,6 +15,7 @@ import { createRedisStore } from './redisStore.js';
  *   POST /api/reset                 (demo only: restores the seed data)
  *   POST /api/opus/owner-input      Opus Off-Platform Task dispatch (spec 02): no basic auth,
  *                                   checked with the X-Opus-Webhook-Secret header instead
+ *   GET  /api/opus/owner-input      reachability check: 200, no data; every call is logged
  */
 export const OPUS_OWNER_INPUT_PATH = '/api/opus/owner-input';
 const MAX_DISPATCH_BYTES = 1024 * 1024;
@@ -61,7 +62,27 @@ function caseIdOf(url: URL): string | null {
 }
 
 /** Spec 02: the Opus Off-Platform Task dispatch. Answers Opus only with { received, caseId }. */
+/**
+ * One log line per call to the dispatch route, before any check, so a refused
+ * call (wrong secret, wrong method) still shows in the logs. Never logs header
+ * values or the body: only whether the secret header is present and matches.
+ */
+function logDispatchArrival(request: Request, url: URL) {
+  const secret = getOpusWebhookSecret();
+  const given = request.headers.get(OPUS_WEBHOOK_HEADER);
+  const secretState = given === null ? 'missing' : secret && safeEqual(given, secret) ? 'ok' : 'wrong';
+  const query = [...url.searchParams.keys()].join(',') || '-';
+  console.info(
+    `[opus] ${request.method} ${OPUS_OWNER_INPUT_PATH} arrived: secret header ${secretState}, ` +
+      `content-type ${request.headers.get('content-type') ?? '-'}, user-agent ${request.headers.get('user-agent') ?? '-'}, query keys ${query}`,
+  );
+}
+
 async function handleOwnerInputDispatch(request: Request): Promise<Response> {
+  const url = new URL(request.url);
+  logDispatchArrival(request, url);
+  // GET: reachability check only (e.g. to see whether Opus can call the app). Returns no case data.
+  if (request.method === 'GET') return json(200, { ok: true, message: 'Opus owner input endpoint is reachable. Send the dispatch as POST.' });
   if (request.method !== 'POST') return json(405, { message: `${request.method} is not allowed here.` });
   const denied = checkOpusWebhookSecret(request, getOpusWebhookSecret());
   if (denied) return denied;

@@ -151,6 +151,23 @@ describe('Opus Off-Platform Task dispatch (spec 02)', () => {
     }
   });
 
+  it('answers GET as a reachability check and logs every call without secrets', async () => {
+    vi.stubEnv('OPUS_WEBHOOK_SECRET', 'hook-secret');
+    const info = vi.spyOn(console, 'info').mockImplementation(() => {});
+    try {
+      const res = await handle(new Request(BASE + '/api/opus/owner-input?probe=1', { headers: { 'X-Opus-Webhook-Secret': 'hook-secret' } }));
+      expect(res.status).toBe(200);
+      expect((await res.json()).ok).toBe(true);
+      const line = info.mock.calls.map(([m]) => String(m)).find((m) => m.includes('arrived'))!;
+      expect(line).toContain('GET /api/opus/owner-input arrived: secret header ok');
+      expect(line).toContain('query keys probe');
+      expect(line).not.toContain('hook-secret');
+      expect((await handle(new Request(BASE + '/api/opus/owner-input', { method: 'PUT' }))).status).toBe(405);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it('is closed when the secret is not configured', async () => {
     vi.stubEnv('OPUS_WEBHOOK_SECRET', '');
     vi.spyOn(console, 'error').mockImplementation(() => {});
