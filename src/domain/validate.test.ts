@@ -97,4 +97,24 @@ describe('form model mapping', () => {
     expect(e['S2.media.aspectRatio']).toMatch(/not both/);
     expect(e['S3.cta.text']).toBe('Required.');
   });
+
+  it('treats null required text from Opus as empty instead of crashing', () => {
+    const c = cleanContent('X', 'Malaysia', 'en-MY', '2026-12-24', 'x') as unknown as Record<string, any>;
+    c.campaign.market = null;
+    c.campaign.locale = null;
+    c.campaign.goLive = null;
+    c.page.pageTitle = null;
+    c.sections[0].title = null;
+    c.sections[0].media.damPath = null;
+    c.sections.push({
+      sectionId: 'S4', type: 'form', eyebrow: null, title: 'Form', body: null, media: null,
+      cta: { text: 'Submit', url: 'https://www.example.com/s' },
+      formFields: [null], quickLinks: [{ title: null, description: null, url: null }],
+    });
+    const f = toFormModel(c as never);
+    const e = validateForm(f);
+    for (const k of ['campaign.market', 'campaign.locale', 'campaign.goLive', 'page.pageTitle', 'S1.title', 'S1.media.damPath', 'S4.formFields.0', 'S4.quickLinks.0.title', 'S4.quickLinks.0.url']) {
+      expect(e[k], k).toBe('Required.');
+    }
+  });
 });

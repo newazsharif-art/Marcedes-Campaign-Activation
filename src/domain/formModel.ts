@@ -50,10 +50,15 @@ export function sectionNeedsMedia(type: SectionType) {
 
 export function toFormModel(content: CampaignPageRequest): FormModel {
   return {
-    campaign: { ...content.campaign },
+    campaign: {
+      name: s(content.campaign.name),
+      market: s(content.campaign.market),
+      locale: s(content.campaign.locale),
+      goLive: s(content.campaign.goLive),
+    },
     page: {
-      pageTitle: content.page.pageTitle,
-      metaDescription: content.page.metaDescription,
+      pageTitle: s(content.page.pageTitle),
+      metaDescription: s(content.page.metaDescription),
       metaKeywords: s(content.page.metaKeywords),
       robots: { ...content.page.robots },
     },
@@ -63,8 +68,8 @@ export function toFormModel(content: CampaignPageRequest): FormModel {
       if (sec.media && sectionNeedsMedia(sec.type)) {
         media = {
           type: sec.media.type,
-          assetId: sec.media.assetId,
-          damPath: sec.media.damPath,
+          assetId: s(sec.media.assetId),
+          damPath: s(sec.media.damPath),
           altText: s(sec.media.altText),
           aspectRatio: s(sec.media.aspectRatio),
           dimensions: {
@@ -88,12 +93,12 @@ export function toFormModel(content: CampaignPageRequest): FormModel {
         sectionId: sec.sectionId,
         type: sec.type,
         eyebrow: s(sec.eyebrow),
-        title: sec.title,
+        title: s(sec.title),
         body: s(sec.body),
         media,
         cta: { text: s(sec.cta?.text), url: s(sec.cta?.url) },
-        formFields: sec.type === 'form' ? [...(sec.formFields ?? [''])] : null,
-        quickLinks: sec.type === 'form' && sec.quickLinks ? sec.quickLinks.map((q) => ({ ...q })) : null,
+        formFields: sec.type === 'form' ? (sec.formFields ?? ['']).map(s) : null,
+        quickLinks: sec.type === 'form' && sec.quickLinks ? sec.quickLinks.map((q) => ({ title: s(q.title), description: s(q.description), url: s(q.url) })) : null,
       };
     }),
   };
