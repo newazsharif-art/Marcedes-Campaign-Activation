@@ -5,6 +5,7 @@ import { ActivityList, LoadError, StatusChip } from '../components/common';
 import { useSetPageTitle } from '../components/pageTitle';
 import { STATUS_GROUPS, groupOf, needsOwnerAction, type ActivityEntry, type StatusGroup } from '../domain/case';
 import { m3 } from '../theme';
+import { personName } from '../config/people';
 
 const GROUP_DOT: Record<StatusGroup, string> = {
   inProgress: m3.primary,
@@ -85,7 +86,7 @@ export function DashboardPage() {
               <Box sx={{ flex: '1 1 220px', minWidth: 0 }}>
                 <Typography>{c.campaignName}</Typography>
                 <Typography variant="body2" color="text.secondary" sx={{ overflowWrap: 'anywhere' }}>
-                  {c.id} · waiting for {c.ownerJiraAccountId}
+                  {c.id} · waiting for {personName(c.ownerJiraAccountId)}
                 </Typography>
               </Box>
               <StatusChip status={c.status} />

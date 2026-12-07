@@ -4,6 +4,7 @@ import type { CaseRecord } from '../../domain/case';
 import { SECTION_TYPE_LABEL, type CampaignPageRequest, type Section } from '../../domain/content';
 import { formatDate } from '../../lib/time';
 import { m3 } from '../../theme';
+import { personName } from '../../config/people';
 
 const orNone = (v: string | null | undefined) => (v && v.trim() ? v : 'Not provided');
 
@@ -57,7 +58,7 @@ export function PdfPreview({ record, content }: { record: CaseRecord; content: C
           </Typography>
           <Typography sx={{ fontSize: 13, color: 'text.secondary', overflowWrap: 'anywhere' }}>
             Case {record.id} · Market {content.campaign.market} · Locale {content.campaign.locale} · Go-live {formatDate(content.campaign.goLive)} · Owner{' '}
-            {record.ownerJiraAccountId}
+            {personName(record.ownerJiraAccountId)}
           </Typography>
         </Box>
 

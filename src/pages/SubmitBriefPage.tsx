@@ -1,20 +1,22 @@
-import { Alert, Box, Button, Card, TextField, Typography } from '@mui/material';
+import { Alert, Box, Button, Card, MenuItem, TextField, Typography } from '@mui/material';
 import { useEffect, useState, type FormEvent } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { api } from '../api';
 import { useSetPageTitle } from '../components/pageTitle';
 import { PATTERNS } from '../config/limits';
+import { PEOPLE, personName } from '../config/people';
 import type { BriefSubmission } from '../domain/case';
 import { m3 } from '../theme';
 
 type FormValues = Pick<BriefSubmission, 'briefLink' | 'campaignName' | 'ownerJiraAccountId' | 'hubJiraAccountId'>;
 type Key = keyof FormValues;
 
-const FIELDS: { key: Key; label: string; type: string; placeholder: string; help: string }[] = [
+/** `person`: a dropdown of PEOPLE; the value is the Jira account ID, the label the name. */
+const FIELDS: { key: Key; label: string; type: string; placeholder: string; help: string; person?: boolean }[] = [
   { key: 'briefLink', label: 'Brief file link', type: 'url', placeholder: 'https://drive.google.com/…', help: 'Google Drive link to the Word brief (.doc or .docx).' },
   { key: 'campaignName', label: 'Campaign name', type: 'text', placeholder: 'e.g. 140 Years of Innovation', help: 'Used for the case and the Jira ticket title.' },
-  { key: 'ownerJiraAccountId', label: 'Product owner Jira', type: 'text', placeholder: 'Jira account ID', help: 'Jira account ID, e.g. 61e5f95aeb1fb60071977049. Confirms the fields and approves the ticket.' },
-  { key: 'hubJiraAccountId', label: 'Hub person Jira', type: 'text', placeholder: 'Jira account ID', help: 'Jira account ID, e.g. 6405bb460d9b61193c2623f5. The ticket is assigned to this person once approved.' },
+  { key: 'ownerJiraAccountId', label: 'Product owner', type: 'text', placeholder: '', help: 'Confirms the fields and approves the ticket.', person: true },
+  { key: 'hubJiraAccountId', label: 'Hub person', type: 'text', placeholder: '', help: 'The ticket is assigned to this person once approved.', person: true },
 ];
 
 const EMPTY: FormValues = { briefLink: '', campaignName: '', ownerJiraAccountId: '', hubJiraAccountId: '' };
@@ -30,8 +32,8 @@ function validate(v: FormValues): Partial<Record<Key, string>> {
   const e: Partial<Record<Key, string>> = {};
   if (!PATTERNS.driveLink.test(v.briefLink.trim())) e.briefLink = 'Paste a Google Drive link to the Word brief.';
   if (!v.campaignName.trim()) e.campaignName = 'Enter the campaign name.';
-  if (!v.ownerJiraAccountId.trim()) e.ownerJiraAccountId = 'Enter the product owner Jira account ID.';
-  if (!v.hubJiraAccountId.trim()) e.hubJiraAccountId = 'Enter the hub person Jira account ID.';
+  if (!v.ownerJiraAccountId.trim()) e.ownerJiraAccountId = 'Choose the product owner.';
+  if (!v.hubJiraAccountId.trim()) e.hubJiraAccountId = 'Choose the hub person.';
   return e;
 }
 
@@ -117,6 +119,32 @@ export function SubmitBriefPage() {
         <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: '20px 24px' }}>
           {FIELDS.map((f) => {
             const err = tried ? errors[f.key] : undefined;
+            if (f.person) {
+              // A value prefilled from an older case that isn't in PEOPLE stays selectable, shown as its ID.
+              const value = values[f.key];
+              const extra = value && !PEOPLE.some((p) => p.jiraAccountId === value) ? [{ name: personName(value), jiraAccountId: value }] : [];
+              return (
+                <Box key={f.key} sx={{ flex: '1 1 360px', minWidth: 0 }}>
+                  <TextField
+                    select
+                    id={`nf-${f.key}`}
+                    label={f.label}
+                    required
+                    fullWidth
+                    value={value}
+                    onChange={(e) => setValues({ ...values, [f.key]: e.target.value })}
+                    error={!!err}
+                    helperText={err ?? f.help}
+                  >
+                    {[...PEOPLE, ...extra].map((p) => (
+                      <MenuItem key={p.jiraAccountId} value={p.jiraAccountId}>
+                        {p.name}
+                      </MenuItem>
+                    ))}
+                  </TextField>
+                </Box>
+              );
+            }
             return (
               <Box key={f.key} sx={{ flex: '1 1 360px', minWidth: 0 }}>
                 <TextField

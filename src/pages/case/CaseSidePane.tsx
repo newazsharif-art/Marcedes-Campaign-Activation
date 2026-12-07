@@ -4,6 +4,7 @@ import { ActivityList, JiraChip } from '../../components/common';
 import type { CaseRecord } from '../../domain/case';
 import { formatDate, formatMyt } from '../../lib/time';
 import { pdfFileName } from './PdfPreview';
+import { personName } from '../../config/people';
 
 function Item({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -34,7 +35,7 @@ export function CaseSidePane({ record }: { record: CaseRecord }) {
           </Box>
           <Box component="dl" sx={{ m: 0, display: 'flex', flexDirection: 'column', gap: 1 }}>
             <Item label="Summary">{record.campaignName}</Item>
-            <Item label="Assignee">{jira.assignee ?? 'Unassigned'}</Item>
+            <Item label="Assignee">{jira.assignee ? personName(jira.assignee) : 'Unassigned'}</Item>
             <Item label="Attachment">{pdfFileName(record)}</Item>
           </Box>
           <Link href={jira.url} target="_blank" rel="noopener" sx={{ alignSelf: 'flex-start', fontSize: 14, fontWeight: 500 }}>
@@ -54,8 +55,8 @@ export function CaseSidePane({ record }: { record: CaseRecord }) {
               Open the brief in Google Drive
             </Link>
           </Item>
-          <Item label="Product owner (Jira)">{record.ownerJiraAccountId}</Item>
-          <Item label="Hub person (Jira)">{record.hubJiraAccountId}</Item>
+          <Item label="Product owner">{personName(record.ownerJiraAccountId)}</Item>
+          <Item label="Hub person">{personName(record.hubJiraAccountId)}</Item>
           <Item label="Market and locale">
             {record.market || 'Not given'} · {record.locale || 'Not given'}
           </Item>

@@ -4,6 +4,7 @@ import { api } from '../../api';
 import { LIMITS } from '../../config/limits';
 import type { CaseRecord } from '../../domain/case';
 import { m3 } from '../../theme';
+import { personName } from '../../config/people';
 
 /** Step 5: approve, or reject with a required reason. No edits at this stage. */
 export function ReviewDecision({ record }: { record: CaseRecord }) {
@@ -28,7 +29,7 @@ export function ReviewDecision({ record }: { record: CaseRecord }) {
     <Box component="section" aria-label="Your decision" sx={{ bgcolor: m3.surfaceContainerLow, borderRadius: 3, p: 2.5, display: 'flex', flexDirection: 'column', gap: 1.75 }}>
       <Typography variant="h3">Your decision</Typography>
       <Typography variant="body2" color="text.secondary">
-        Review the PDF below and the Draft ticket {record.jira?.key}. Approving opens the ticket and assigns it to {record.hubJiraAccountId}. Rejecting cancels it and ends this
+        Review the PDF below and the Draft ticket {record.jira?.key}. Approving opens the ticket and assigns it to {personName(record.hubJiraAccountId)}. Rejecting cancels it and ends this
         case.
       </Typography>
       {!rejecting ? (

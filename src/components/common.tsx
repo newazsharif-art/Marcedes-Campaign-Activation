@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { STATUS_LABEL, type ActivityEntry, type CaseStatus, type JiraStatus } from '../domain/case';
 import { formatMyt } from '../lib/time';
 import { m3, toneColors, type Tone } from '../theme';
+import { personName, withPersonNames } from '../config/people';
 
 export function ToneChip({ tone, label, size = 'small', sx, ...rest }: { tone: Tone; label: ReactNode } & Omit<ChipProps, 'color'>) {
   const c = toneColors[tone];
@@ -57,12 +58,12 @@ export function ActivityList<T extends ActivityEntry>({ items, extra }: { items:
           alignItems="flex-start"
           sx={{ gap: 2, px: 2, py: 1.5, borderTop: `1px solid ${m3.surfaceContainerHighest}` }}
         >
-          <ActorAvatar actor={e.actor} />
+          <ActorAvatar actor={personName(e.actor)} />
           <Box sx={{ minWidth: 0, display: 'flex', flexDirection: 'column', gap: 0.25 }}>
             <Typography variant="caption" color="text.secondary" sx={{ overflowWrap: 'anywhere' }}>
-              {formatMyt(e.at)} · {e.actor}
+              {formatMyt(e.at)} · {personName(e.actor)}
             </Typography>
-            <Typography variant="body2">{e.text}</Typography>
+            <Typography variant="body2">{withPersonNames(e.text)}</Typography>
             {extra?.(e)}
           </Box>
         </ListItem>

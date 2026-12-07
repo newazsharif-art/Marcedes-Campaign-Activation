@@ -8,6 +8,7 @@ import { useSetPageTitle } from '../components/pageTitle';
 import { STATUS_GROUPS, groupOf, type StatusGroup } from '../domain/case';
 import { formatMyt } from '../lib/time';
 import { m3 } from '../theme';
+import { personName } from '../config/people';
 
 type Filter = 'all' | StatusGroup;
 const COLS = '100px minmax(0, 2fr) minmax(0, 1.6fr) 200px 190px 96px';
@@ -113,7 +114,7 @@ export function CasesPage() {
               </Box>
               <span role="cell">{c.campaignName}</span>
               <Box role="cell" sx={{ color: 'text.secondary', overflowWrap: 'anywhere' }}>
-                {c.ownerJiraAccountId}
+                {personName(c.ownerJiraAccountId)}
               </Box>
               <Box role="cell" sx={{ justifySelf: 'start' }}>
                 <StatusChip status={c.status} />

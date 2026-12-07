@@ -7,6 +7,7 @@ import { useCase } from '../api/hooks';
 import { Banner, LoadError, StatusChip } from '../components/common';
 import { useSetPageTitle } from '../components/pageTitle';
 import type { CaseRecord } from '../domain/case';
+import { personName } from '../config/people';
 import { formatMyt } from '../lib/time';
 import { CaseSidePane } from './case/CaseSidePane';
 import { CaseStepper } from './case/CaseStepper';
@@ -71,14 +72,14 @@ function MainColumn({ record }: { record: CaseRecord }) {
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2.5 }}>
       {status === 'approved' && (
-        <Banner tone="success" icon={<CheckCircleOutlineIcon />} title={`Approved. ${jira?.key} is Open and assigned to ${record.hubJiraAccountId}.`}>
-          Approved by {record.approval?.by ?? record.ownerJiraAccountId} on {formatMyt(record.approval?.at)}. Jira has notified the hub. The decision is recorded on the ticket as a
+        <Banner tone="success" icon={<CheckCircleOutlineIcon />} title={`Approved. ${jira?.key} is Open and assigned to ${personName(record.hubJiraAccountId)}.`}>
+          Approved by {personName(record.approval?.by ?? record.ownerJiraAccountId)} on {formatMyt(record.approval?.at)}. Jira has notified the hub. The decision is recorded on the ticket as a
           comment.
         </Banner>
       )}
       {ownerCancelled && (
         <Banner tone="danger" icon={<CancelOutlinedIcon />} title={`Cancelled. The product owner rejected ${jira?.key} and this case has ended.`}>
-          Reason: “{cancellation.reason}”. Rejected by {record.ownerJiraAccountId} on {formatMyt(cancellation.at)}.
+          Reason: “{cancellation.reason}”. Rejected by {personName(record.ownerJiraAccountId)} on {formatMyt(cancellation.at)}.
         </Banner>
       )}
       {status === 'waitingForApproval' && <ReviewDecision key={record.id} record={record} />}
