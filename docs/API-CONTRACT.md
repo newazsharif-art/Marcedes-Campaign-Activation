@@ -39,7 +39,8 @@ fails) and saves its ID as `opusCaseId`. The case then stays in `waitingForAiVal
 calls the app back (a later spec). Without them, the Opus steps are simulated. See
 `specs/01-OpusIntegrtion-SubmitBrief.md`.
 
-Execute Case also sends our case ID as `workflow_input_34mff8nxb`. When the workflow reaches its
+Execute Case also sends our case ID as `workflow_input_34mff8nxb`. The Off-Platform Task returns it as
+`workflow_input_zp9942a8k`, with `workflow_input_34mff8nxb` as a fallback. When the workflow reaches its
 Off-Platform Task, Opus posts the validated brief to `POST /api/opus/owner-input`. That route skips
 basic auth and needs the header `X-Opus-Webhook-Secret` = `OPUS_WEBHOOK_SECRET`
 (`503` if not configured). The case moves to `waitingForOwnerInput` with `content` and `findings`
