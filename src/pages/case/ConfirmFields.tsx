@@ -46,7 +46,7 @@ function OtherNotes({ notes }: { notes: [string, Finding][] }) {
     <Box sx={{ flex: '1 1 100%', display: 'flex', flexDirection: 'column', gap: 1 }}>
       <Typography sx={{ fontSize: 14, fontWeight: 500 }}>Other Opus notes</Typography>
       {notes.map(([key, f]) => (
-        <Box key={key} sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
+        <Box key={key} id={fieldDomId(key)} tabIndex={-1} sx={{ display: 'flex', flexDirection: 'column', gap: 0.5, outline: 'none' }}>
           <Typography variant="caption" color="text.secondary">
             {key}
           </Typography>
@@ -103,8 +103,25 @@ export function ConfirmFields({ record }: { record: CaseRecord }) {
 
   const deadline = record.ownerInputDeadline;
   const deadlinePassed = useDeadlinePassed(deadline);
-  const orderedIssues = [...pageIssues, ...sections.flatMap((s) => s.issues)];
-  const issueCount = orderedIssues.length;
+  const issueCount = pageIssues.length + sections.reduce((n, s) => n + s.issues.length, 0);
+
+  /**
+   * Every key on the screen in page order: notes with no field, then the fields,
+   * card by card. The jump button stops at the ones that block submit or that
+   * Opus flagged (missing / invalid).
+   */
+  const orderedKeys = useMemo(
+    () => [
+      ...(otherNotes.page ?? []).map(([k]) => k),
+      ...inputKeys(pageDefs),
+      ...sections.flatMap((s) => [...(otherNotes[s.sec.sectionId] ?? []).map(([k]) => k), ...inputKeys(s.defs)]),
+    ],
+    [otherNotes, pageDefs, sections],
+  );
+  const isStop = (k: string) => !!errors[k] || findings[k]?.status === 'missing' || findings[k]?.status === 'invalid';
+  const stopCount = orderedKeys.filter(isStop).length;
+  /** The key the button last jumped to; the next click goes to the first stop after it. */
+  const [lastJump, setLastJump] = useState<string | null>(null);
 
   // Sections with issues or checks start expanded; clean ones collapsed.
   const [expanded, setExpanded] = useState<Record<string, boolean>>(() =>
@@ -113,10 +130,12 @@ export function ConfirmFields({ record }: { record: CaseRecord }) {
   const setAll = (open: boolean) => setExpanded(Object.fromEntries(form.sections.map((s) => [s.sectionId, open])));
 
   const jumpToNextIssue = () => {
-    const key = orderedIssues[0];
+    const from = lastJump ? orderedKeys.indexOf(lastJump) : -1;
+    const key = orderedKeys.find((k, i) => i > from && isStop(k)) ?? orderedKeys.find(isStop);
     if (!key) return;
+    setLastJump(key);
     const sectionId = key.split('.')[0];
-    const inSection = sectionId !== 'campaign' && sectionId !== 'page';
+    const inSection = form.sections.some((s) => s.sectionId === sectionId);
     const wasOpen = !inSection || expanded[sectionId];
     if (inSection) setExpanded((e) => ({ ...e, [sectionId]: true }));
     setTimeout(
@@ -167,7 +186,10 @@ export function ConfirmFields({ record }: { record: CaseRecord }) {
           icon={<WarningAmberIcon />}
           title={`Opus flagged ${plural(flagged, 'field', 'fields')} in the brief and asks you to check ${checks} more.`}
         >
-          Check every field, fix the highlighted ones, then submit. The PDF and Jira ticket are created only from what you confirm here.
+          {issueCount > 0
+            ? `${plural(issueCount, 'field breaks', 'fields break')} the form rules and must be fixed before you can submit. `
+            : 'All fields pass the form rules. '}
+          Read Opus's notes on the flagged fields and decide whether to change them. The PDF and Jira ticket are created only from what you confirm here.
           {deadline && ` Confirm by ${formatMyt(deadline)}. After that, Opus closes this case.`}
         </Banner>
       )}
@@ -194,7 +216,8 @@ export function ConfirmFields({ record }: { record: CaseRecord }) {
         </Typography>
         <Button
           onClick={jumpToNextIssue}
-          disabled={issueCount === 0}
+          disabled={stopCount === 0}
+          title="Goes through the fields that need a fix and the fields Opus flagged, in page order"
           sx={{ bgcolor: m3.primaryContainer, color: m3.onPrimaryContainer, '&:hover': { bgcolor: m3.primaryContainerHover } }}
         >
           Jump to next issue
