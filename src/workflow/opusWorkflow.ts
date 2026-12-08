@@ -26,7 +26,7 @@ export const APPROVAL_TASK = {
   caseIdInput: 'workflow_input_99tma16bf',
   /**
    * json_string: the Draft Jira ticket from the Jira node, e.g.
-   * { summary, priority, issueType, description, issueKeyOrId, assigneeAccountId, issueURL }.
+   * { summary, priority, issueType, description, issueKeyOrId, assigneeAccountId, issueUrl }.
    */
   jiraTicketInput: 'workflow_input_4hul029tv',
   outputs: {

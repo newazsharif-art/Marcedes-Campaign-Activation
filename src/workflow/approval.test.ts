@@ -27,7 +27,7 @@ const TICKET = {
   description: 'This is a brand anniversary page celebrating 140 years of Mercedes-Benz.\n\nFull details are in the attached briefing PDF.',
   issueKeyOrId: 'OPUSDEMO-10',
   assigneeAccountId: '61e5f95aeb1fb60071977049',
-  issueURL: JIRA_URL,
+  issueUrl: JIRA_URL,
 };
 const submission = {
   briefLink: 'https://docs.google.com/document/d/abc/edit',
@@ -130,10 +130,23 @@ describe('approval task dispatch', () => {
     expect((await store.get(id))?.approvalTask?.callbackToken).toBe('tok-2');
   });
 
-  it('reads the key from issueURL when issueKeyOrId is not a key', async () => {
+  it('reads the key from issueUrl when issueKeyOrId is not a key', async () => {
     const { svc, id } = await setup();
-    await svc.receiveApprovalTask(approvalFor(id, { issueKeyOrId: '10042', issueURL: 'https://growthops.atlassian.net/browse/OPUSDEMO-11' }));
+    await svc.receiveApprovalTask(approvalFor(id, { issueKeyOrId: '10042', issueUrl: 'https://growthops.atlassian.net/browse/OPUSDEMO-11' }));
     expect((await svc.getCase(id)).jira).toMatchObject({ key: 'OPUSDEMO-11', url: 'https://growthops.atlassian.net/browse/OPUSDEMO-11' });
+  });
+
+  it('accepts other spellings and shapes of the Jira ticket', async () => {
+    const shapes: unknown[] = [
+      { issueKey: 'OPUSDEMO-10', issueUrl: JIRA_URL },
+      [TICKET],
+      { issue: { issueKeyOrId: 'OPUSDEMO-10', issueUrl: JIRA_URL } },
+    ];
+    for (const shape of shapes) {
+      const { svc, id } = await setup();
+      await svc.receiveApprovalTask(approvalFor(id, {}, (d) => (d.inputs[APPROVAL_TASK.jiraTicketInput].value = JSON.stringify(shape))));
+      expect((await svc.getCase(id)).jira).toMatchObject({ key: 'OPUSDEMO-10', url: JIRA_URL });
+    }
   });
 
   it('refuses bad dispatches and stores nothing', async () => {
@@ -145,10 +158,10 @@ describe('approval task dispatch', () => {
       [approvalFor(id, {}, (d) => (d.callback.token = '')), 400],
       [approvalFor(id, {}, (d) => delete d.inputs[APPROVAL_TASK.jiraTicketInput]), 422],
       [approvalFor(id, {}, (d) => (d.inputs[APPROVAL_TASK.jiraTicketInput].value = '{not json')), 422],
-      [approvalFor(id, { issueURL: undefined }), 422],
-      [approvalFor(id, { issueURL: 'javascript:alert(1)' }), 422],
-      [approvalFor(id, { issueURL: 'http://growthops.atlassian.net/jira/browse/OPUSDEMO-10' }), 422],
-      [approvalFor(id, { issueKeyOrId: '', issueURL: 'https://growthops.atlassian.net/jira/your-work' }), 422],
+      [approvalFor(id, { issueUrl: undefined }), 422],
+      [approvalFor(id, { issueUrl: 'javascript:alert(1)' }), 422],
+      [approvalFor(id, { issueUrl: 'http://growthops.atlassian.net/jira/browse/OPUSDEMO-10' }), 422],
+      [approvalFor(id, { issueKeyOrId: '', issueUrl: 'https://growthops.atlassian.net/jira/your-work' }), 422],
       [approvalFor(id, {}, (d) => (d.inputs[APPROVAL_TASK.caseIdInput].value = '')), 400],
       [approvalFor(id, {}, (d) => delete d.inputs[APPROVAL_TASK.caseIdInput]), 400],
       [approvalFor(id, {}, (d) => (d.expected_output_schema = { other_output: { type: 'bool' } })), 422],

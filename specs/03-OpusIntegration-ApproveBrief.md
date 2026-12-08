@@ -16,7 +16,7 @@ After the owner confirms the fields (spec 02), Opus builds the structured PDF an
 
 **In scope**
 - A new inbound endpoint `POST /api/opus/approval` for the approval task dispatch. Same protection as spec 02: no basic auth, `X-Opus-Webhook-Secret` header instead. `GET` is a reachability check.
-- Parsing the dispatch: our case ID and the Jira ticket (key and `issueURL`) (section 5).
+- Parsing the dispatch: our case ID and the Jira ticket (key and `issueUrl`) (section 5).
 - Storing the callback details on the case, server-side only, separate from the owner input task.
 - `POST /api/cases/{id}/decision` for real Opus cases: validate, call the Opus callback, then save (section 7).
 - Status changes: `creatingPdfAndTicket` → `waitingForApproval` on dispatch; `waitingForApproval` → `approved` (shown as **Live**) or `cancelled` once the callback succeeds.
@@ -64,7 +64,7 @@ The execution ID is not used to find the case: the case ID input names it, as in
     "workflow_input_99tma16bf": { "type": "str", "value": "CA-1046" },
     "workflow_input_4hul029tv": {
       "type": "json_string",
-      "value": "{\"summary\":\"140 Years of Innovation | Mercedes-Benz\",\"priority\":\"Lowest\",\"issueType\":\"\",\"description\":\"…\",\"issueKeyOrId\":\"OPUSDEMO-10\",\"assigneeAccountId\":\"61e5f95aeb1fb60071977049\",\"issueURL\":\"https://growthops.atlassian.net/jira/browse/OPUSDEMO-10\"}"
+      "value": "{\"summary\":\"140 Years of Innovation | Mercedes-Benz\",\"priority\":\"Lowest\",\"issueType\":\"\",\"description\":\"…\",\"issueKeyOrId\":\"OPUSDEMO-10\",\"assigneeAccountId\":\"61e5f95aeb1fb60071977049\",\"issueUrl\":\"https://growthops.atlassian.net/jira/browse/OPUSDEMO-10\"}"
     }
   },
   "callback": { "url": "https://operator.opus.com/v1/execution/callback/…", "token": "<secret>", "token_header": "X-Opus-Callback-Token" },
@@ -77,8 +77,8 @@ The execution ID is not used to find the case: the case ID input names it, as in
 | 1 | Envelope as spec 02: `workflow_id` = `OPUS_WORKFLOW_ID`, `execution_id` present, callback URL `https://` on the Opus host, token present, token header `^[A-Za-z0-9-]+$`. Otherwise `400`. (Shared code: `src/workflow/opusDispatch.ts`.) |
 | 2 | `workflow_input_99tma16bf.value` matches `^CA-\d+$`. Otherwise `400` `The dispatch has no case ID.` |
 | 3 | `workflow_input_4hul029tv.value` parses as a JSON object (an object value is also accepted). Otherwise `422`. |
-| 4 | `issueURL` is a valid `https://` URL. Otherwise `422` `The dispatch has no Jira ticket URL.` It becomes `jira.url`, the link the owner opens. |
-| 5 | Jira key: `issueKeyOrId` if it matches `^[A-Z][A-Z0-9]+-\d+$` (it can be a numeric ID), else the `/browse/<KEY>` part of `issueURL`. Neither: `422`. |
+| 4 | `issueUrl` is a valid `https://` URL. Otherwise `422` `The dispatch has no Jira ticket URL.` It becomes `jira.url`, the link the owner opens. |
+| 5 | Jira key: `issueKeyOrId` if it matches `^[A-Z][A-Z0-9]+-\d+$` (it can be a numeric ID), else the `/browse/<KEY>` part of `issueUrl`. Neither: `422`. |
 | 6 | `workflow_output_48sjcci9t` is declared in `expected_output_schema`. Otherwise `422` `The approval task does not declare the approved output.`, and the log lists the declared outputs. (A setup error: fail the step now rather than at decision time.) |
 | 7 | `store.get(caseId)`: not found `404`; not a real Opus case (`opusCaseId` null) `409`. |
 
@@ -149,9 +149,9 @@ As spec 02: shared secret, constant-time compare, callback only to the Opus host
 
 ## 12. Tests
 
-1. Dispatch (the real ticket value) for a real Opus case in `creatingPdfAndTicket`: `waitingForApproval`, Draft ticket `OPUSDEMO-10` with `issueURL`, `approvalDeadline` = dispatch + 24 h, one activity entry. `GET` shows no `approvalTask` or token.
-2. `issueKeyOrId` that isn't a key: the key comes from `issueURL`.
-3. Refused, nothing stored: no or bad case ID `400`, wrong workflow `400`, foreign callback host `400`, no ticket input or not JSON `422`, no or non-https `issueURL` `422`, no key `422`, approved output not declared `422`, unknown case `404`, seed case `409`, case in `waitingForOwnerInput` `409`.
+1. Dispatch (the real ticket value) for a real Opus case in `creatingPdfAndTicket`: `waitingForApproval`, Draft ticket `OPUSDEMO-10` with `issueUrl`, `approvalDeadline` = dispatch + 24 h, one activity entry. `GET` shows no `approvalTask` or token.
+2. `issueKeyOrId` that isn't a key: the key comes from `issueUrl`.
+3. Refused, nothing stored: no or bad case ID `400`, wrong workflow `400`, foreign callback host `400`, no ticket input or not JSON `422`, no or non-https `issueUrl` `422`, no key `422`, approved output not declared `422`, unknown case `404`, seed case `409`, case in `waitingForOwnerInput` `409`.
 4. Repeat dispatch: `200`, no change, also after the decision.
 5. Approve: one callback with `{ <approved>: true }` to the stored URL/header/token; status `approved`, ticket Open, assignee hub, token null.
 6. Reject: callback `false`; status `cancelled`, reason kept, not sent.
@@ -181,7 +181,7 @@ Answered 2026-12-08.
 | Endpoint | New URL `/api/opus/approval`. |
 | Case ID input | `workflow_input_99tma16bf` (str). |
 | Approved output | `workflow_output_48sjcci9t` (bool), display name "Ticket Review Result". |
-| Jira ticket input | `workflow_input_4hul029tv` (json_string); the owner checks the ticket at its `issueURL`. |
+| Jira ticket input | `workflow_input_4hul029tv` (json_string); the owner checks the ticket at its `issueUrl`. |
 | PDF | Not in the dispatch. The owner checks it in Jira; the app keeps its own preview. |
 | Deadline | 24 hours. |
 | Callback outputs | Bool only (approved). |

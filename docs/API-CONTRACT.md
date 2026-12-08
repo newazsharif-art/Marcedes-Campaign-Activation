@@ -52,7 +52,7 @@ See `specs/02-OpusIntegration-OwnerInput.md`.
 
 When the workflow reaches its approval Off-Platform Task, Opus posts our case ID
 (`workflow_input_99tma16bf`) and the Draft Jira ticket (`workflow_input_4hul029tv`, the Jira node's
-JSON with `issueKeyOrId` and `issueURL`) to `POST /api/opus/approval`, with the same webhook header. The case moves
+JSON with `issueKeyOrId` and `issueUrl`) to `POST /api/opus/approval`, with the same webhook header. The case moves
 from `creatingPdfAndTicket` to `waitingForApproval` with `jira` set (`Draft`). For such a case,
 `POST /cases/{id}/decision` first sends the decision to the Opus callback as one bool, output
 `workflow_output_48sjcci9t` (approved
