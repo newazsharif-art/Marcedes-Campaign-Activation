@@ -66,6 +66,8 @@ export interface CaseRecord extends BriefSubmission {
   ownerInputDeadline: string | null;
   /** ISO time after which Opus no longer accepts the approve/reject decision (dispatch + 24 h, spec 03). Null when there is no Opus approval task. */
   approvalDeadline: string | null;
+  /** True when Opus found no issues and went straight to approval without the owner input task (spec 03, section 16). */
+  ownerInputSkipped: boolean;
   createdAt: string;
   updatedAt: string;
   activity: ActivityEntry[];

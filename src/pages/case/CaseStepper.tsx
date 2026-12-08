@@ -9,7 +9,7 @@ const LABELS = ['Submit brief', 'Validate', 'Confirm fields', 'PDF and Draft tic
 type StepState = 'done' | 'current' | 'todo' | 'cancelled' | 'approved';
 
 /** State of each of the 6 steps for a case. */
-export function stepStates(record: Pick<CaseRecord, 'status' | 'cancellation'>): { state: StepState; sub: string }[] {
+export function stepStates(record: Pick<CaseRecord, 'status' | 'cancellation'> & Partial<Pick<CaseRecord, 'ownerInputSkipped'>>): { state: StepState; sub: string }[] {
   const opusCancelled = record.status === 'cancelled' && record.cancellation?.by === 'opus';
   const current = opusCancelled
     ? 2
@@ -18,6 +18,7 @@ export function stepStates(record: Pick<CaseRecord, 'status' | 'cancellation'>):
   return LABELS.map((_, i) => {
     const n = i + 1;
     if (opusCancelled && n === 2) return { state: 'cancelled', sub: 'Cancelled by Opus' };
+    if (n === 3 && record.ownerInputSkipped) return { state: 'done', sub: 'Skipped: no issues' };
     if (n === 6 && record.status === 'approved') return { state: 'approved', sub: 'Live' };
     if (n === 6 && record.status === 'cancelled' && !opusCancelled) return { state: 'cancelled', sub: 'Cancelled' };
     if (n < current) return { state: 'done', sub: 'Done' };

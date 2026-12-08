@@ -57,7 +57,10 @@ from `creatingPdfAndTicket` to `waitingForApproval` with `jira` set (`Draft`). F
 `POST /cases/{id}/decision` first sends the decision to the Opus callback as one bool, output
 `workflow_output_48sjcci9t` (approved
 `true`, rejected `false`; the reason stays in the app), then saves: `approved` (shown as Live) or
-`cancelled`. See `specs/03-OpusIntegration-ApproveBrief.md`.
+`cancelled`. For a clean brief Opus may skip the owner input task: the approval dispatch then
+arrives while the case is still in `waitingForAiValidation`, and the case moves straight to
+`waitingForApproval` with `ownerInputSkipped: true` and no `content` (the owner reviews the ticket in
+Jira). See `specs/03-OpusIntegration-ApproveBrief.md`, sections 6 and 16.
 
 The frontend reloads `GET /cases` / `GET /cases/{id}` right after its own changes, every 3 s while a case is Waiting for AI validation / Creating PDF and ticket (changed in the last 2 min), otherwise every 20 s, and only while the page is visible (the in-browser mock pushes changes instead).
 
@@ -87,6 +90,7 @@ brief). The server checks the Drive link pattern (`https://drive.google.com/…`
   "opusExecutionId": "…",            // Opus Off-Platform Task execution, null until Opus asks for owner input
   "ownerInputDeadline": "…",         // ISO time; Opus stops accepting the owner's input after it (24 h), or null
   "approvalDeadline": "…",           // ISO time; Opus stops accepting the approve/reject decision after it (24 h), or null
+  "ownerInputSkipped": false,        // true when Opus found no issues and skipped owner input (no content)
   "briefLink": "…", "campaignName": "…", "ownerJiraAccountId": "…", "hubJiraAccountId": "…",
   "market": "Malaysia", "locale": "en-MY", "goLive": "2026-12-24",
   "createdAt": "…", "updatedAt": "…",

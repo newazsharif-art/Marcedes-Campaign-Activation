@@ -23,7 +23,10 @@ export const OPUS_OWNER_INPUT_PATH = '/api/opus/owner-input';
 export const OPUS_APPROVAL_PATH = '/api/opus/approval';
 
 /** The Opus dispatch routes and the service method each one calls. */
-const DISPATCH_ROUTES: Record<string, { task: string; receive: (svc: CaseService, body: unknown) => Promise<{ caseId: string; changed: boolean }> }> = {
+const DISPATCH_ROUTES: Record<
+  string,
+  { task: string; receive: (svc: CaseService, body: unknown) => Promise<{ caseId: string; changed: boolean; ownerInputSkipped?: boolean }> }
+> = {
   [OPUS_OWNER_INPUT_PATH]: { task: 'Owner input', receive: (svc, body) => svc.receiveOwnerInputTask(body) },
   [OPUS_APPROVAL_PATH]: { task: 'Approval', receive: (svc, body) => svc.receiveApprovalTask(body) },
 };
@@ -105,8 +108,8 @@ async function handleDispatch(request: Request, path: string): Promise<Response>
     } catch {
       throw new WorkflowError('The request body must be JSON.', 400);
     }
-    const { caseId, changed } = await route.receive(getService(), body);
-    console.info(`[opus] ${route.task} task for ${caseId}${changed ? '' : ' (repeat, no change)'}.`);
+    const { caseId, changed, ownerInputSkipped } = await route.receive(getService(), body);
+    console.info(`[opus] ${route.task} task for ${caseId}${ownerInputSkipped ? ' (owner input skipped)' : ''}${changed ? '' : ' (repeat, no change)'}.`);
     return json(200, { received: true, caseId });
   } catch (err) {
     if (err instanceof WorkflowError) {

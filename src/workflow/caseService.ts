@@ -124,7 +124,7 @@ function log(c: StoredCase, at: number, actor: string, text: string) {
 }
 
 /** A stored case as it may look when saved before spec 01. */
-type LegacyCase = Omit<StoredCase, 'status' | 'pending' | 'opusCaseId' | 'opusExecutionId' | 'ownerInputDeadline' | 'approvalDeadline'> & {
+type LegacyCase = Omit<StoredCase, 'status' | 'pending' | 'opusCaseId' | 'opusExecutionId' | 'ownerInputDeadline' | 'approvalDeadline' | 'ownerInputSkipped'> & {
   ownerEmail?: string;
   hubEmail?: string;
   status: string;
@@ -133,6 +133,7 @@ type LegacyCase = Omit<StoredCase, 'status' | 'pending' | 'opusCaseId' | 'opusEx
   opusExecutionId?: string | null;
   ownerInputDeadline?: string | null;
   approvalDeadline?: string | null;
+  ownerInputSkipped?: boolean;
 };
 
 /**
@@ -176,6 +177,10 @@ export function upgrade(record: StoredCase): boolean {
   }
   if (c.approvalDeadline === undefined) {
     c.approvalDeadline = null;
+    changed = true;
+  }
+  if (c.ownerInputSkipped === undefined) {
+    c.ownerInputSkipped = false;
     changed = true;
   }
   return changed;
@@ -463,8 +468,10 @@ export function createCaseService(
     /**
      * Spec 03, section 6: the Opus approval task posts the Draft Jira ticket.
      * Moves the case to Waiting for approval. A repeat of the same dispatch changes nothing.
+     * Section 16: for a clean brief Opus skips owner input, so the case may still be
+     * waiting for AI validation (with no owner input task); that is accepted too.
      */
-    async receiveApprovalTask(body: unknown): Promise<{ caseId: string; changed: boolean }> {
+    async receiveApprovalTask(body: unknown): Promise<{ caseId: string; changed: boolean; ownerInputSkipped?: boolean }> {
       if (!opus || !opusTask) throw new WorkflowError('Opus is not configured.', 503);
       const d = parseApprovalDispatch(body, opusTask);
       await ensureSeeded();
@@ -472,7 +479,8 @@ export function createCaseService(
       if (!c) throw new WorkflowError(`No case ${d.caseId}.`, 404);
       advance(c, now());
       if (!c.opusCaseId) throw new WorkflowError(`${d.caseId} is not an Opus case.`, 409);
-      if (c.status !== 'creatingPdfAndTicket') {
+      const skipped = c.status === 'waitingForAiValidation' && !c.opusTask;
+      if (c.status !== 'creatingPdfAndTicket' && !skipped) {
         const after = c.status === 'waitingForApproval' || c.status === 'approved' || c.status === 'cancelled';
         if (after && c.approvalTask?.executionId === d.executionId) return { caseId: c.id, changed: false };
         throw new WorkflowError('This case is not creating the PDF and ticket.', 409);
@@ -482,6 +490,11 @@ export function createCaseService(
       const deadlineAt = iso(t + OPUS_APPROVAL_DEADLINE_MS);
       c.jira = { key: d.jiraKey, status: 'Draft', url: d.jiraUrl, assignee: null };
       c.status = 'waitingForApproval';
+      if (skipped) {
+        c.ownerInputSkipped = true;
+        c.opusExecutionId = d.executionId;
+        log(c, t, OPUS, 'Found no issues in the brief. Skipped the owner check.');
+      }
       c.pending = null;
       c.approvalDeadline = deadlineAt;
       c.approvalTask = {
@@ -496,7 +509,7 @@ export function createCaseService(
       };
       log(c, t, OPUS, `Created Draft ticket ${d.jiraKey}. Waiting for approval.`);
       await store.put(c);
-      return { caseId: c.id, changed: true };
+      return { caseId: c.id, changed: true, ownerInputSkipped: skipped };
     },
 
     async listCases(): Promise<CaseSummary[]> {
@@ -534,6 +547,7 @@ export function createCaseService(
         opusExecutionId: null,
         ownerInputDeadline: null,
         approvalDeadline: null,
+        ownerInputSkipped: false,
         createdAt: at,
         updatedAt: at,
         activity: [

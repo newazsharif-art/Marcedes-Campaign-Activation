@@ -39,7 +39,7 @@ export function ReviewDecision({ record }: { record: CaseRecord }) {
     <Box component="section" aria-label="Your decision" sx={{ bgcolor: m3.surfaceContainerLow, borderRadius: 3, p: 2.5, display: 'flex', flexDirection: 'column', gap: 1.75 }}>
       <Typography variant="h3">Your decision</Typography>
       <Typography variant="body2" color="text.secondary">
-        Open the Draft ticket {key} in Jira and check it against the PDF below. Approving makes the case Live: the ticket opens and is assigned to{' '}
+        Open the Draft ticket {key} in Jira and check it{record.content ? ' against the PDF below' : ', including the attached PDF'}. Approving makes the case Live: the ticket opens and is assigned to{' '}
         {personName(record.hubJiraAccountId)}. Rejecting cancels the ticket and ends this case.
         {deadline && !deadlinePassed && ` Decide by ${formatMyt(deadline)}. After that, Opus closes this case.`}
       </Typography>

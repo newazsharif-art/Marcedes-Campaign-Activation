@@ -1,6 +1,7 @@
 import CancelOutlinedIcon from '@mui/icons-material/CancelOutlined';
 import CheckCircleOutlineIcon from '@mui/icons-material/CheckCircleOutlined';
 import ErrorOutlineIcon from '@mui/icons-material/ErrorOutlined';
+import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
 import { Box, Button, Card, LinearProgress, Typography } from '@mui/material';
 import { Link as RouterLink, useParams } from 'react-router';
 import { useCase } from '../api/hooks';
@@ -66,7 +67,8 @@ function MainColumn({ record }: { record: CaseRecord }) {
     return <ConfirmFields key={record.id} record={record} />;
   }
 
-  if (!content) return null;
+  // A clean brief can skip owner input (spec 03, section 16): no content, but a ticket to decide on.
+  if (!content && !record.ownerInputSkipped) return null;
 
   const ownerCancelled = status === 'cancelled' && cancellation?.by === 'owner';
   return (
@@ -95,7 +97,13 @@ function MainColumn({ record }: { record: CaseRecord }) {
           </Button>
         </Box>
       )}
-      <PdfPreview record={record} content={content} />
+      {content ? (
+        <PdfPreview record={record} content={content} />
+      ) : (
+        <Banner tone="progress" icon={<InfoOutlinedIcon />} title="Opus found no issues in the brief.">
+          It skipped the owner check and created the ticket directly. Review the ticket and its PDF in Jira{status === 'waitingForApproval' ? ' before you decide' : ''}.
+        </Banner>
+      )}
     </Box>
   );
 }

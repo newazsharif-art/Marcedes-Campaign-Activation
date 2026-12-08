@@ -22,6 +22,7 @@ After the owner confirms the fields (spec 02), Opus builds the structured PDF an
 - Status changes: `creatingPdfAndTicket` → `waitingForApproval` on dispatch; `waitingForApproval` → `approved` (shown as **Live**) or `cancelled` once the callback succeeds.
 - The label of `approved` changes from "Approved (ticket Open)" to **Live**, everywhere (all cases, not only Opus ones). The status value stays `approved`, so stored records need no migration.
 - A 24-hour decision deadline, shown on the decision card and checked before the callback.
+- A clean brief: Opus skips the owner input task and goes straight to approval (section 16).
 
 **Out of scope**
 - The PDF file. The dispatch doesn't carry it; the owner checks it on the Jira ticket. The app keeps showing its own preview of the confirmed content. `pdfUrl` stays null for Opus cases.
@@ -90,6 +91,7 @@ Authentication, body limit (1 MB), logging and the `GET` reachability check are 
 
 Case status:
 - `creatingPdfAndTicket`: continue.
+- `waitingForAiValidation` and no owner input task received (`opusTask` null): continue as **owner input skipped** (section 16).
 - Already processed: the case has an approval task with this `execution_id` and the status is `waitingForApproval`, `approved` or `cancelled`: answer `200` and change nothing.
 - Anything else: `409` `This case is not creating the PDF and ticket.`
 
@@ -183,10 +185,67 @@ Answered 2026-12-08.
 | Approved output | `workflow_output_48sjcci9t` (bool), display name "Ticket Review Result". |
 | Jira ticket input | `workflow_input_4hul029tv` (json_string); the owner checks the ticket at its `issueUrl`. |
 | PDF | Not in the dispatch. The owner checks it in Jira; the app keeps its own preview. |
-| Deadline | 24 hours. |
+| Deadline | 24 hours, for both Off-Platform Tasks. Set in the Opus configuration on 2026-12-08 (case 90992 had timed out in Campaign Brief Checker after the old 10-minute setting). |
+| Clean brief | Opus will skip the owner input task when validation finds no issues (being built in Opus). The app accepts the approval dispatch from Waiting for AI validation (section 16). |
+| Content on a skipped case | None. The owner reviews the ticket and its PDF only in Jira. |
+| Simulated skip | No. The skip comes only from Opus; the simulation always goes through owner input. |
 | Callback outputs | Bool only (approved). |
 | Who sets Live / Cancelled | The app, when the callback gets `200`. |
 
 ## 15. Open questions
 
 None.
+
+## 16. Clean brief: owner input skipped
+
+When validation finds nothing for the owner to fix, the Opus workflow skips **Campaign Brief Checker** (the owner input task, spec 02), builds the PDF, creates the Draft ticket and goes straight to **Campaign Jira Ticket Review**. The case is then still in **Waiting for AI validation** when the approval dispatch arrives.
+
+When the owner input task does run for a clean brief, nothing changes: the confirm screen shows every field OK and the owner clicks **Confirm and submit**.
+
+### 16.1 Dispatch
+
+Same endpoint, inputs, output and checks as sections 4–6. The dispatch doesn't say that owner input was skipped; the app knows from the case.
+
+| Case status | Result |
+|---|---|
+| `creatingPdfAndTicket` | Normal path (section 6). |
+| `waitingForAiValidation`, `opusTask` null | **Skipped owner input**, below. |
+| `waitingForOwnerInput` | `409`, unchanged. Opus asked the owner for input; an approval before the confirm is a workflow error. |
+| Repeat of the same dispatch | `200`, no change. |
+
+On success, as section 6, plus:
+- `ownerInputSkipped: true`; `content` stays `null`, `findings` stays `{}`;
+- `opusExecutionId` = the dispatch's `execution_id` (the owner input task sets it on the normal path);
+- activity, one timestamp: `Opus – Found no issues in the brief. Skipped the owner check.`, then `Opus – Created Draft ticket <KEY>. Waiting for approval.`;
+- log `[opus] Approval task for CA-<n> (owner input skipped).`
+
+A later owner input dispatch for that case gets `409` (it is no longer waiting for AI validation).
+
+### 16.2 Decision
+
+Unchanged (section 7). The decision doesn't need content.
+
+### 16.3 Data model
+
+`CaseRecord.ownerInputSkipped: boolean`: `false` for existing, seed and simulated cases; `upgrade()` fills it. No new storage-only fields or Redis keys.
+
+### 16.4 UI
+
+- **Waiting for approval, no content:** the decision card as usual (Open in Jira, decide-by time, Approve, Reject). Its text says "Open the Draft ticket <KEY> in Jira and check it, including the attached PDF." In place of the PDF preview, an info banner: "Opus found no issues in the brief, so it skipped the owner check and created the ticket directly. Review the ticket and its PDF in Jira before you decide."
+- **Live / Cancelled, no content:** the usual banners and buttons, no preview.
+- **Stepper:** step 3 **Confirm fields** shows **Skipped** when `ownerInputSkipped` is true.
+
+### 16.5 Tests
+
+1. Real Opus case in `waitingForAiValidation`, no owner input task: the approval dispatch gives `waitingForApproval`, Draft ticket, `ownerInputSkipped: true`, `content: null`, `findings: {}`, `opusExecutionId` set, the two activity entries.
+2. Same dispatch twice: one change.
+3. Approve and reject on a skipped case: callback `true` / `false`, then `approved` / `cancelled`.
+4. An owner input dispatch after the skip: `409`, no change.
+5. Normal path: `ownerInputSkipped` stays `false`; older records read as `false`.
+6. Stepper: step 3 is Skipped for a skipped case.
+
+### 16.6 Acceptance criteria
+
+- [ ] When Opus skips the owner check, the case moves from Waiting for AI validation to Waiting for approval, and the Opus run doesn't fail.
+- [ ] The owner sees why there was no confirm step, reviews the ticket in Jira, and approves or rejects; the case becomes Live or Cancelled.
+- [ ] Briefs that go through owner input behave as before.

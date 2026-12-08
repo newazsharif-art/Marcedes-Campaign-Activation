@@ -111,7 +111,7 @@ describe('approval task dispatch', () => {
   it('moves the case to Waiting for approval with the Draft ticket', async () => {
     const { svc, id } = await setup();
     expect((await svc.getCase(id)).status).toBe('creatingPdfAndTicket');
-    expect(await svc.receiveApprovalTask(approvalFor(id))).toEqual({ caseId: id, changed: true });
+    expect(await svc.receiveApprovalTask(approvalFor(id))).toEqual({ caseId: id, changed: true, ownerInputSkipped: false });
 
     const c = await svc.getCase(id);
     expect(c.status).toBe('waitingForApproval');
@@ -312,5 +312,75 @@ describe('decision with the Opus callback', () => {
     expect(c.status).toBe('approved');
     expect(c.approvalDeadline).toBeNull();
     expect(c.activity.at(-1)?.text).toMatch(/^Approved\. .* is Open and assigned to /);
+  });
+});
+
+describe('clean brief: owner input skipped (spec 03, section 16)', () => {
+  /** A real Opus case right after submit: still waiting for AI validation, no owner input task. */
+  async function submitted(callback: () => Promise<OpusCallbackResult> = async () => ({ ok: true })) {
+    let clock = Date.parse('2026-12-08T02:00:00Z');
+    const callbacks: OpusCallbackBody[] = [];
+    const opus: OpusClient = {
+      initiateCase: async () => ({ caseId: 'opus-case-1' }),
+      executeCase: async () => {},
+      cancelCase: async () => {},
+      sendCallback: async (_cb, body) => {
+        callbacks.push(body);
+        return callback();
+      },
+    };
+    const svc = createCaseService(createMemoryStore(), () => clock, opus, SETTINGS);
+    const { id } = await svc.submitBrief(submission);
+    clock += 120_000;
+    return { svc, id, callbacks };
+  }
+
+  it('moves the case from Waiting for AI validation to Waiting for approval', async () => {
+    const { svc, id } = await submitted();
+    expect((await svc.getCase(id)).status).toBe('waitingForAiValidation');
+    expect(await svc.receiveApprovalTask(approvalFor(id))).toEqual({ caseId: id, changed: true, ownerInputSkipped: true });
+
+    const c = await svc.getCase(id);
+    expect(c).toMatchObject({ status: 'waitingForApproval', ownerInputSkipped: true, content: null, findings: {}, opusExecutionId: EXECUTION });
+    expect(c.jira).toEqual({ key: 'OPUSDEMO-10', status: 'Draft', url: JIRA_URL, assignee: null });
+    expect(c.approvalDeadline).toBe('2026-12-09T02:02:00.000Z');
+    expect(c.activity.slice(-2).map((a) => a.text)).toEqual([
+      'Found no issues in the brief. Skipped the owner check.',
+      'Created Draft ticket OPUSDEMO-10. Waiting for approval.',
+    ]);
+  });
+
+  it('answers a repeated dispatch without changing the case', async () => {
+    const { svc, id } = await submitted();
+    await svc.receiveApprovalTask(approvalFor(id));
+    const before = (await svc.getCase(id)).activity.length;
+    expect((await svc.receiveApprovalTask(approvalFor(id))).changed).toBe(false);
+    expect((await svc.getCase(id)).activity).toHaveLength(before);
+  });
+
+  it('approves and rejects as usual', async () => {
+    const a = await submitted();
+    await a.svc.receiveApprovalTask(approvalFor(a.id));
+    expect((await a.svc.decide(a.id, { decision: 'approve' })).status).toBe('approved');
+    expect(a.callbacks).toEqual([{ status: 'success', output_data: { [APPROVED]: true } }]);
+
+    const r = await submitted();
+    await r.svc.receiveApprovalTask(approvalFor(r.id));
+    const c = await r.svc.decide(r.id, { decision: 'reject', reason: 'Wrong hero image.' });
+    expect(c).toMatchObject({ status: 'cancelled', cancellation: { by: 'owner', reason: 'Wrong hero image.' } });
+    expect(r.callbacks).toEqual([{ status: 'success', output_data: { [APPROVED]: false } }]);
+  });
+
+  it('refuses an owner input dispatch after the skip', async () => {
+    const { svc, id } = await submitted();
+    await svc.receiveApprovalTask(approvalFor(id));
+    expect(await statusOf(svc.receiveOwnerInputTask(ownerInputFor(id)))).toBe(409);
+    expect((await svc.getCase(id)).content).toBeNull();
+  });
+
+  it('keeps ownerInputSkipped false on the normal path', async () => {
+    const { svc, id } = await setup();
+    await svc.receiveApprovalTask(approvalFor(id));
+    expect((await svc.getCase(id)).ownerInputSkipped).toBe(false);
   });
 });
