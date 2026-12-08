@@ -30,6 +30,9 @@ export const LIMITS = {
 /** How long Opus keeps the Off-Platform Task open for the owner's input (spec 02). */
 export const OPUS_OWNER_INPUT_DEADLINE_MS = 24 * 60 * 60 * 1000;
 
+/** How long Opus keeps the approval task open for the owner's decision (spec 03). */
+export const OPUS_APPROVAL_DEADLINE_MS = 24 * 60 * 60 * 1000;
+
 export const PATTERNS = {
   locale: /^[a-z]{2}-[A-Z]{2}$/,
   date: /^\d{4}-\d{2}-\d{2}$/,
@@ -42,4 +45,5 @@ export const PATTERNS = {
   driveLink: /^https:\/\/(drive|docs)\.google\.com\/\S+$/,
   sectionId: /^S\d+$/,
   caseId: /^CA-\d+$/,
+  jiraKey: /^[A-Z][A-Z0-9]+-\d+$/,
 } as const;

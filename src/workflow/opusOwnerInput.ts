@@ -3,22 +3,17 @@
  * Pure: no storage, no HTTP. Throws WorkflowError with the status the
  * dispatch endpoint returns to Opus.
  */
-import { LIMITS, PATTERNS } from '../config/limits.js';
+import { LIMITS } from '../config/limits.js';
 import type { CampaignPageRequest, SectionType } from '../domain/content';
 import type { Finding, FindingStatus, Findings } from '../domain/findings';
 import { toFormModel } from '../domain/formModel.js';
 import { WorkflowError } from './errors.js';
 import type { OpusTaskSettings } from './opusClient';
-import { DEFAULT_CALLBACK_TOKEN_HEADER, OWNER_INPUT_TASK } from './opusWorkflow.js';
+import { inputValue, isObj, parseTaskEnvelope, str, type TaskEnvelope } from './opusDispatch.js';
+import { OWNER_INPUT_TASK } from './opusWorkflow.js';
 
-export interface OwnerInputDispatch {
+export interface OwnerInputDispatch extends Omit<TaskEnvelope, 'inputs' | 'caseId'> {
   caseId: string;
-  executionId: string;
-  callbackUrl: string;
-  callbackTokenHeader: string;
-  callbackToken: string;
-  /** Declared output variable names (keys of expected_output_schema). */
-  outputNames: string[];
   content: CampaignPageRequest;
   findings: Findings;
   /** Finding keys dropped because their value was malformed. */
@@ -27,27 +22,6 @@ export interface OwnerInputDispatch {
 
 const SECTION_TYPES: SectionType[] = ['hero', 'textImage', 'ctaBanner', 'form'];
 const FINDING_STATUSES: FindingStatus[] = ['found', 'missing', 'invalid', 'check'];
-
-type Obj = Record<string, unknown>;
-const isObj = (v: unknown): v is Obj => !!v && typeof v === 'object' && !Array.isArray(v);
-const str = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
-
-/** The variable's value: `inputs.<name>.value`. */
-function inputValue(inputs: Obj, name: string): unknown {
-  const entry = inputs[name];
-  return isObj(entry) ? entry.value : undefined;
-}
-
-function checkCallbackUrl(raw: string, host: string): string {
-  let url: URL;
-  try {
-    url = new URL(raw);
-  } catch {
-    throw new WorkflowError('The callback URL is not valid.', 400);
-  }
-  if (url.protocol !== 'https:' || url.hostname !== host) throw new WorkflowError('The callback URL is not on the Opus host.', 400);
-  return url.toString();
-}
 
 const BAD_CONTENT = 'The Opus content is not in the expected format.';
 
@@ -87,24 +61,7 @@ function cleanFindings(raw: unknown): { findings: Findings; dropped: string[] } 
 }
 
 export function parseOwnerInputDispatch(body: unknown, settings: OpusTaskSettings): OwnerInputDispatch {
-  if (!isObj(body)) throw new WorkflowError('The dispatch must be a JSON object.', 400);
-  if (str(body.workflow_id) !== settings.workflowId) throw new WorkflowError('Unknown workflow.', 400);
-
-  const executionId = str(body.execution_id);
-  if (!executionId) throw new WorkflowError('The dispatch has no execution_id.', 400);
-
-  const inputs = isObj(body.inputs) ? body.inputs : {};
-  const caseId = str(inputValue(inputs, OWNER_INPUT_TASK.dispatchCaseIdInput));
-  if (!PATTERNS.caseId.test(caseId)) throw new WorkflowError('The dispatch has no case ID.', 400);
-
-  const cb = isObj(body.callback) ? body.callback : {};
-  const callbackUrl = checkCallbackUrl(str(cb.url), settings.callbackHost);
-  const callbackToken = str(cb.token);
-  if (!callbackToken) throw new WorkflowError('The dispatch has no callback token.', 400);
-  const callbackTokenHeader = str(cb.token_header) || DEFAULT_CALLBACK_TOKEN_HEADER;
-  if (!/^[A-Za-z0-9-]+$/.test(callbackTokenHeader)) throw new WorkflowError('The callback token header is not valid.', 400);
-
-  const outputNames = isObj(body.expected_output_schema) ? Object.keys(body.expected_output_schema) : [];
+  const { inputs, caseId, ...envelope } = parseTaskEnvelope(body, settings, OWNER_INPUT_TASK.dispatchCaseIdInput);
 
   const rawValue = inputValue(inputs, OWNER_INPUT_TASK.validationInput);
   let result: unknown = rawValue;
@@ -121,5 +78,5 @@ export function parseOwnerInputDispatch(body: unknown, settings: OpusTaskSetting
   const content = checkContent(result.content);
   const { findings, dropped } = cleanFindings(result.findings);
 
-  return { caseId, executionId, callbackUrl, callbackTokenHeader, callbackToken, outputNames, content, findings, droppedFindings: dropped };
+  return { ...envelope, caseId: caseId!, content, findings, droppedFindings: dropped };
 }

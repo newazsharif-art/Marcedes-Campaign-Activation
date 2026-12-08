@@ -2,7 +2,7 @@ import ErrorOutlineIcon from '@mui/icons-material/ErrorOutlined';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import WarningAmberIcon from '@mui/icons-material/WarningAmber';
 import { Alert, Box, Button, ButtonBase, Card, Collapse, Typography } from '@mui/material';
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useCallback, useMemo, useState, type FormEvent } from 'react';
 import { Link as RouterLink } from 'react-router';
 import { api } from '../../api';
 import { Banner, ToneChip } from '../../components/common';
@@ -12,6 +12,7 @@ import { countFindings, type Finding, type Findings } from '../../domain/finding
 import { getByKey, setByKey, toContent, toFormModel, type FormModel } from '../../domain/formModel';
 import { validateForm, type FieldErrors } from '../../domain/validate';
 import { formatMyt } from '../../lib/time';
+import { useDeadlinePassed } from '../../lib/useDeadlinePassed';
 import { m3 } from '../../theme';
 import { FieldRow, FindingPanel } from './FieldRow';
 import { fieldDomId, inputKeys, pageFieldDefs, sectionFieldDefs, type FieldDef } from './fieldDefs';
@@ -54,17 +55,6 @@ function OtherNotes({ notes }: { notes: [string, Finding][] }) {
       ))}
     </Box>
   );
-}
-
-/** True once the Opus deadline has passed; re-checked every 30 s. */
-function useDeadlinePassed(deadline: string | null): boolean {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    if (!deadline) return;
-    const t = setInterval(() => setNow(Date.now()), 30_000);
-    return () => clearInterval(t);
-  }, [deadline]);
-  return !!deadline && now > Date.parse(deadline);
 }
 
 /** Step 3: the product owner checks every extracted field, fixes the flagged ones and submits. */

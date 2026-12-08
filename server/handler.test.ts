@@ -178,3 +178,31 @@ describe('Opus Off-Platform Task dispatch (spec 02)', () => {
     }
   });
 });
+
+describe('Opus approval task dispatch (spec 03)', () => {
+  const dispatch = (headers: Record<string, string>) =>
+    handle(new Request(BASE + '/api/opus/approval', { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: '{"workflow_id":"x"}' }));
+
+  it('needs the webhook secret, not the basic auth login', async () => {
+    vi.stubEnv('BASIC_AUTH_USER', 'team');
+    vi.stubEnv('BASIC_AUTH_PASSWORD', 'pw');
+    vi.stubEnv('OPUS_WEBHOOK_SECRET', 'hook-secret');
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      expect((await dispatch({})).status).toBe(401);
+      const ok = await dispatch({ 'X-Opus-Webhook-Secret': 'hook-secret' });
+      expect(ok.status).toBe(503); // past auth; no Opus config in tests
+      expect(ok.headers.get('WWW-Authenticate')).toBeNull();
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it('answers GET as a reachability check', async () => {
+    const info = vi.spyOn(console, 'info').mockImplementation(() => {});
+    const res = await handle(new Request(BASE + '/api/opus/approval'));
+    expect(res.status).toBe(200);
+    expect((await res.json()).message).toContain('approval endpoint is reachable');
+    expect(info.mock.calls.some(([m]) => String(m).includes('GET /api/opus/approval arrived'))).toBe(true);
+  });
+});

@@ -18,7 +18,7 @@ export function stepStates(record: Pick<CaseRecord, 'status' | 'cancellation'>):
   return LABELS.map((_, i) => {
     const n = i + 1;
     if (opusCancelled && n === 2) return { state: 'cancelled', sub: 'Cancelled by Opus' };
-    if (n === 6 && record.status === 'approved') return { state: 'approved', sub: 'Approved' };
+    if (n === 6 && record.status === 'approved') return { state: 'approved', sub: 'Live' };
     if (n === 6 && record.status === 'cancelled' && !opusCancelled) return { state: 'cancelled', sub: 'Cancelled' };
     if (n < current) return { state: 'done', sub: 'Done' };
     if (n === current) {

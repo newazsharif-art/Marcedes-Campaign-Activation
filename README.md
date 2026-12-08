@@ -42,7 +42,8 @@ Both run the same workflow code (`src/workflow/caseService.ts`), so they behave 
    `OPUS_WORKFLOW_ID`. Without them the Opus steps are simulated. For the owner input step
    (spec 02) also add `OPUS_WEBHOOK_SECRET` (sensitive), and in Opus set the Off-Platform Task
    webhook URL to `https://<app-domain>/api/opus/owner-input` with the workspace header
-   `X-Opus-Webhook-Secret: <same value>`.
+   `X-Opus-Webhook-Secret: <same value>`. For the approval step (spec 03) set the approval
+   Off-Platform Task webhook URL to `https://<app-domain>/api/opus/approval` with the same header.
 5. Add `BASIC_AUTH_USER` and `BASIC_AUTH_PASSWORD` (sensitive) to put the site and the API
    behind one shared login. Without them there is no login.
 6. Redeploy. The first request seeds the 6 demo cases.
@@ -51,7 +52,7 @@ Without step 3 the deployed site still works, on the per-browser mock.
 `vercel.json` sends every non-API path to the app, so deep links work.
 
 Redis keys (prefix `ca:`): `ca:case:<id>` (case JSON), `ca:ids` (set of IDs),
-`ca:next` (case number counter), `ca:seeded`, `ca:opus:<opusCaseId>` (our case ID for an Opus case), `ca:lock:<id>` (30 s lock while a confirm calls Opus).
+`ca:next` (case number counter), `ca:seeded`, `ca:opus:<opusCaseId>` (our case ID for an Opus case), `ca:lock:<id>` (30 s lock while a confirm or a decision calls Opus).
 
 ## Simulated Opus
 
@@ -61,7 +62,7 @@ Seed cases, one in every state:
 |---|---|
 | CA-1040 | Cancelled by Opus (couldn't open the brief) |
 | CA-1041 | Cancelled by owner (rejected) |
-| CA-1042 | Approved (ticket Open) |
+| CA-1042 | Live (approved, ticket Open) |
 | CA-1043 | Waiting for approval |
 | CA-1044 | Waiting for owner input: the 140 Years brief with its real gaps (10 to fix, 2 to check) |
 | CA-1045 | Waiting for AI validation (stays there, to show the screen) |

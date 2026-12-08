@@ -172,6 +172,7 @@ export function seedCases(now = Date.now()): CaseRecord[] {
     opusCaseId: null,
     opusExecutionId: null,
     ownerInputDeadline: null,
+    approvalDeadline: null,
     createdAt: activity[0].at,
     updatedAt: activity[activity.length - 1].at,
     activity,

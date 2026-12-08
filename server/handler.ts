@@ -13,11 +13,20 @@ import { createRedisStore } from './redisStore.js';
  *   GET  /api/cases/{id}
  *   POST /api/cases/{id}/confirm    POST /api/cases/{id}/decision
  *   POST /api/reset                 (demo only: restores the seed data)
- *   POST /api/opus/owner-input      Opus Off-Platform Task dispatch (spec 02): no basic auth,
- *                                   checked with the X-Opus-Webhook-Secret header instead
- *   GET  /api/opus/owner-input      reachability check: 200, no data; every call is logged
+ *   POST /api/opus/owner-input      Opus Off-Platform Task dispatch, owner input (spec 02)
+ *   POST /api/opus/approval         Opus Off-Platform Task dispatch, approval (spec 03)
+ *                                   Both skip basic auth and are checked with the
+ *                                   X-Opus-Webhook-Secret header instead.
+ *   GET  on either Opus route       reachability check: 200, no data; every call is logged
  */
 export const OPUS_OWNER_INPUT_PATH = '/api/opus/owner-input';
+export const OPUS_APPROVAL_PATH = '/api/opus/approval';
+
+/** The Opus dispatch routes and the service method each one calls. */
+const DISPATCH_ROUTES: Record<string, { task: string; receive: (svc: CaseService, body: unknown) => Promise<{ caseId: string; changed: boolean }> }> = {
+  [OPUS_OWNER_INPUT_PATH]: { task: 'Owner input', receive: (svc, body) => svc.receiveOwnerInputTask(body) },
+  [OPUS_APPROVAL_PATH]: { task: 'Approval', receive: (svc, body) => svc.receiveApprovalTask(body) },
+};
 const MAX_DISPATCH_BYTES = 1024 * 1024;
 
 let service: CaseService | null = null;
@@ -61,28 +70,29 @@ function caseIdOf(url: URL): string | null {
   return url.searchParams.get('id');
 }
 
-/** Spec 02: the Opus Off-Platform Task dispatch. Answers Opus only with { received, caseId }. */
 /**
  * One log line per call to the dispatch route, before any check, so a refused
  * call (wrong secret, wrong method) still shows in the logs. Never logs header
  * values or the body: only whether the secret header is present and matches.
  */
-function logDispatchArrival(request: Request, url: URL) {
+function logDispatchArrival(request: Request, url: URL, path: string) {
   const secret = getOpusWebhookSecret();
   const given = request.headers.get(OPUS_WEBHOOK_HEADER);
   const secretState = given === null ? 'missing' : secret && safeEqual(given, secret) ? 'ok' : 'wrong';
   const query = [...url.searchParams.keys()].join(',') || '-';
   console.info(
-    `[opus] ${request.method} ${OPUS_OWNER_INPUT_PATH} arrived: secret header ${secretState}, ` +
+    `[opus] ${request.method} ${path} arrived: secret header ${secretState}, ` +
       `content-type ${request.headers.get('content-type') ?? '-'}, user-agent ${request.headers.get('user-agent') ?? '-'}, query keys ${query}`,
   );
 }
 
-async function handleOwnerInputDispatch(request: Request): Promise<Response> {
+/** Specs 02 and 03: an Opus Off-Platform Task dispatch. Answers Opus only with { received, caseId }. */
+async function handleDispatch(request: Request, path: string): Promise<Response> {
   const url = new URL(request.url);
-  logDispatchArrival(request, url);
+  const route = DISPATCH_ROUTES[path];
+  logDispatchArrival(request, url, path);
   // GET: reachability check only (e.g. to see whether Opus can call the app). Returns no case data.
-  if (request.method === 'GET') return json(200, { ok: true, message: 'Opus owner input endpoint is reachable. Send the dispatch as POST.' });
+  if (request.method === 'GET') return json(200, { ok: true, message: `Opus ${route.task.toLowerCase()} endpoint is reachable. Send the dispatch as POST.` });
   if (request.method !== 'POST') return json(405, { message: `${request.method} is not allowed here.` });
   const denied = checkOpusWebhookSecret(request, getOpusWebhookSecret());
   if (denied) return denied;
@@ -95,12 +105,12 @@ async function handleOwnerInputDispatch(request: Request): Promise<Response> {
     } catch {
       throw new WorkflowError('The request body must be JSON.', 400);
     }
-    const { caseId, changed } = await getService().receiveOwnerInputTask(body);
-    console.info(`[opus] Owner input task for ${caseId}${changed ? '' : ' (repeat, no change)'}.`);
+    const { caseId, changed } = await route.receive(getService(), body);
+    console.info(`[opus] ${route.task} task for ${caseId}${changed ? '' : ' (repeat, no change)'}.`);
     return json(200, { received: true, caseId });
   } catch (err) {
     if (err instanceof WorkflowError) {
-      console.warn(`[opus] Owner input dispatch refused (${err.status}): ${err.message}`);
+      console.warn(`[opus] ${route.task} dispatch refused (${err.status}): ${err.message}`);
       return json(err.status, { message: err.message });
     }
     console.error(err);
@@ -112,7 +122,7 @@ export async function handle(request: Request): Promise<Response> {
   const url = new URL(request.url);
   const path = url.pathname.replace(/\/+$/, '');
   const method = request.method;
-  if (path === OPUS_OWNER_INPUT_PATH) return handleOwnerInputDispatch(request);
+  if (DISPATCH_ROUTES[path]) return handleDispatch(request, path);
   const denied = checkBasicAuth(request);
   if (denied) return denied;
   try {

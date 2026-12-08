@@ -64,6 +64,8 @@ export interface CaseRecord extends BriefSubmission {
   opusExecutionId: string | null;
   /** ISO time after which Opus no longer accepts the owner's input (dispatch + 24 h). Null when there is no Opus task. */
   ownerInputDeadline: string | null;
+  /** ISO time after which Opus no longer accepts the approve/reject decision (dispatch + 24 h, spec 03). Null when there is no Opus approval task. */
+  approvalDeadline: string | null;
   createdAt: string;
   updatedAt: string;
   activity: ActivityEntry[];
@@ -86,7 +88,7 @@ export const STATUS_LABEL: Record<CaseStatus, string> = {
   waitingForOwnerInput: 'Waiting for owner input',
   creatingPdfAndTicket: 'Creating PDF and ticket',
   waitingForApproval: 'Waiting for approval',
-  approved: 'Approved (ticket Open)',
+  approved: 'Live',
   cancelled: 'Cancelled',
 };
 
@@ -97,7 +99,7 @@ export const STATUS_GROUPS: { key: StatusGroup; label: string; statuses: CaseSta
   { key: 'inProgress', label: 'In progress', statuses: ['waitingForAiValidation', 'creatingPdfAndTicket'] },
   { key: 'ownerInput', label: 'Waiting for owner input', statuses: ['waitingForOwnerInput'] },
   { key: 'approval', label: 'Waiting for approval', statuses: ['waitingForApproval'] },
-  { key: 'approved', label: 'Approved', statuses: ['approved'] },
+  { key: 'approved', label: 'Live', statuses: ['approved'] },
   { key: 'cancelled', label: 'Cancelled', statuses: ['cancelled'] },
 ];
 

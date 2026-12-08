@@ -20,4 +20,19 @@ export const OWNER_INPUT_TASK = {
   },
 } as const;
 
+/** The approval Off-Platform Task (spec 03). */
+export const APPROVAL_TASK = {
+  /** Our case ID in the approval dispatch (str). */
+  caseIdInput: 'workflow_input_99tma16bf',
+  /**
+   * json_string: the Draft Jira ticket from the Jira node, e.g.
+   * { summary, priority, issueType, description, issueKeyOrId, assigneeAccountId, issueURL }.
+   */
+  jiraTicketInput: 'workflow_input_4hul029tv',
+  outputs: {
+    /** bool "Ticket Review Result": true = approved, false = rejected. */
+    approved: 'workflow_output_48sjcci9t',
+  },
+} as const;
+
 export const DEFAULT_CALLBACK_TOKEN_HEADER = 'X-Opus-Callback-Token';

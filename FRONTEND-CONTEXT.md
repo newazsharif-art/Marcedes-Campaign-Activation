@@ -42,10 +42,10 @@ Build the **frontend only** for the Campaign Activation demo (workflow steps 1â€
 | Waiting for owner input | Step 3 form waiting for the owner |
 | Creating PDF and ticket | Step 4 running |
 | Waiting for approval | Step 5 waiting for the owner |
-| Approved (ticket Open) | Approved in step 6 |
+| Live | Approved in step 6 (ticket Open) |
 | Cancelled | Owner rejected in step 5, **or** Opus couldn't open the brief in step 2 |
 
-Dashboard / filter groups: In progress (Waiting for AI validation, Creating PDF and ticket), Waiting for owner input, Waiting for approval, Approved, Cancelled.
+Dashboard / filter groups: In progress (Waiting for AI validation, Creating PDF and ticket), Waiting for owner input, Waiting for approval, Live, Cancelled.
 
 **Jira statuses (3):** Draft (step 4), Open (approved), Cancelled (rejected).
 

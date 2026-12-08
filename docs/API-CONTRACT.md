@@ -24,12 +24,13 @@ Auth: HTTP basic authentication on every page and every `/api/*` route when `BAS
 | `POST` | `/cases/{id}/confirm` | `{ "content": CampaignPageRequest }` | `CaseRecord` (status `creatingPdfAndTicket`) | 3 |
 | `POST` | `/cases/{id}/decision` | `{ "decision": "approve" }` or `{ "decision": "reject", "reason": "…" }` | `CaseRecord` | 5 |
 | `POST` | `/opus/owner-input` | Opus Off-Platform Task dispatch | `{ "received": true, "caseId": "CA-…" }` | 2 → 3, called by Opus only (spec 02) |
+| `POST` | `/opus/approval` | Opus Off-Platform Task dispatch | `{ "received": true, "caseId": "CA-…" }` | 4 → 5, called by Opus only (spec 03) |
 | `POST` | `/reset` | `{}` | `{ "ok": true }` | demo only: restores the seed cases (optional for the Opus integration) |
 
 The demo implementation of these endpoints is `server/handler.ts` (Vercel Functions under `/api`, data in Redis).
 
 Errors: non-2xx with `{ "message": "…" }`. The UI shows `message`.
-`400` body is not JSON · `401` login missing or wrong · `404` unknown case · `409` case is not in the state the call needs (on `/confirm` also: Opus no longer accepts input, or the 24-hour window has passed) · `422` content or reason fails validation · `502` Opus could not start the case (`POST /cases`) or could not take the confirmed fields (`/confirm`); nothing is saved.
+`400` body is not JSON · `401` login missing or wrong · `404` unknown case · `409` case is not in the state the call needs (on `/confirm` and `/decision` also: Opus no longer accepts input, or the 24-hour window has passed) · `422` content or reason fails validation · `502` Opus could not start the case (`POST /cases`) or could not take the confirmed fields (`/confirm`) or the decision (`/decision`); nothing is saved.
 
 ## Opus (spec 01)
 
@@ -48,6 +49,15 @@ from Opus. For such a case, `POST /cases/{id}/confirm` first sends the confirmed
 callback, then saves and moves to `creatingPdfAndTicket`. The callback URL and token are stored
 server-side only and never returned. Sample dispatch: `contracts/opus-owner-input-dispatch.sample.json`.
 See `specs/02-OpusIntegration-OwnerInput.md`.
+
+When the workflow reaches its approval Off-Platform Task, Opus posts our case ID
+(`workflow_input_99tma16bf`) and the Draft Jira ticket (`workflow_input_4hul029tv`, the Jira node's
+JSON with `issueKeyOrId` and `issueURL`) to `POST /api/opus/approval`, with the same webhook header. The case moves
+from `creatingPdfAndTicket` to `waitingForApproval` with `jira` set (`Draft`). For such a case,
+`POST /cases/{id}/decision` first sends the decision to the Opus callback as one bool, output
+`workflow_output_48sjcci9t` (approved
+`true`, rejected `false`; the reason stays in the app), then saves: `approved` (shown as Live) or
+`cancelled`. See `specs/03-OpusIntegration-ApproveBrief.md`.
 
 The frontend reloads `GET /cases` / `GET /cases/{id}` right after its own changes, every 3 s while a case is Waiting for AI validation / Creating PDF and ticket (changed in the last 2 min), otherwise every 20 s, and only while the page is visible (the in-browser mock pushes changes instead).
 
@@ -76,6 +86,7 @@ brief). The server checks the Drive link pattern (`https://drive.google.com/…`
   "opusCaseId": "…",                 // Opus case ID, null for simulated and seed cases
   "opusExecutionId": "…",            // Opus Off-Platform Task execution, null until Opus asks for owner input
   "ownerInputDeadline": "…",         // ISO time; Opus stops accepting the owner's input after it (24 h), or null
+  "approvalDeadline": "…",           // ISO time; Opus stops accepting the approve/reject decision after it (24 h), or null
   "briefLink": "…", "campaignName": "…", "ownerJiraAccountId": "…", "hubJiraAccountId": "…",
   "market": "Malaysia", "locale": "en-MY", "goLive": "2026-12-24",
   "createdAt": "…", "updatedAt": "…",
@@ -102,7 +113,7 @@ brief). The server checks the Drive link pattern (`https://drive.google.com/…`
 | `waitingForOwnerInput` | Waiting for owner input | – |
 | `creatingPdfAndTicket` | Creating PDF and ticket | – |
 | `waitingForApproval` | Waiting for approval | `Draft`, unassigned |
-| `approved` | Approved (ticket Open) | `Open`, assigned to hub |
+| `approved` | Live | `Open`, assigned to hub |
 | `cancelled` | Cancelled | `Cancelled` if owner rejected; no ticket if Opus cancelled |
 
 `cancellation.by` tells the two cancel cases apart: `opus` = couldn't open the brief in step 2,

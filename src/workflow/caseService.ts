@@ -6,7 +6,9 @@
  * Execute, sending our case ID) and the case waits in Waiting for AI
  * validation until the Opus Off-Platform Task posts the validated brief
  * (spec 02, receiveOwnerInputTask). Confirming then calls the task's callback
- * and the case waits in Creating PDF and ticket (a later spec moves it on).
+ * and the case waits in Creating PDF and ticket until the approval task posts
+ * the Draft Jira ticket (spec 03, receiveApprovalTask). Deciding then calls that
+ * task's callback and the case becomes Live (approved) or Cancelled.
  * Without a client, the Opus steps are simulated. Each pending
  * step is stored on the case with a due time and applied when the case is next
  * read, so this works in serverless functions (no timers between requests):
@@ -19,7 +21,7 @@
  * Steps are applied with the step's due time as their timestamp, so two readers
  * applying the same step produce the same record.
  */
-import { LIMITS, OPUS_OWNER_INPUT_DEADLINE_MS, PATTERNS } from '../config/limits.js';
+import { LIMITS, OPUS_APPROVAL_DEADLINE_MS, OPUS_OWNER_INPUT_DEADLINE_MS, PATTERNS } from '../config/limits.js';
 import type { BriefSubmission, CaseRecord, CaseSummary, Decision } from '../domain/case';
 import type { CampaignPageRequest } from '../domain/content';
 import { countFindings } from '../domain/findings.js';
@@ -38,14 +40,15 @@ import {
 } from './seed.js';
 import { WorkflowError } from './errors.js';
 import type { OpusClient, OpusTaskSettings } from './opusClient';
+import { parseApprovalDispatch } from './opusApproval.js';
 import { parseOwnerInputDispatch } from './opusOwnerInput.js';
-import { OWNER_INPUT_TASK } from './opusWorkflow.js';
+import { APPROVAL_TASK, OWNER_INPUT_TASK } from './opusWorkflow.js';
 
 export { WorkflowError };
 
 export type SimStep = 'finishValidating' | 'createTicket';
 
-/** Off-Platform Task details from the Opus dispatch (spec 02). Storage-only: never sent to the browser. */
+/** Off-Platform Task details from an Opus dispatch (specs 02 and 03). Storage-only: never sent to the browser. */
 export interface OpusTask {
   executionId: string;
   callbackUrl: string;
@@ -54,7 +57,7 @@ export interface OpusTask {
   callbackToken: string | null;
   outputNames: string[];
   receivedAt: string;
-  /** receivedAt + 24 h: the Opus execution deadline. */
+  /** receivedAt + 24 h: the Opus task deadline. */
   deadlineAt: string;
   callbackSentAt: string | null;
 }
@@ -63,7 +66,10 @@ export interface OpusTask {
 export interface StoredCase extends CaseRecord {
   /** The next simulated Opus step, if any. */
   pending?: { step: SimStep; dueAt: number } | null;
+  /** The owner input task (spec 02). */
   opusTask?: OpusTask | null;
+  /** The approval task (spec 03). */
+  approvalTask?: OpusTask | null;
 }
 
 /** Storage the service needs. Implementations: memory/localStorage (browser mock), Redis (Vercel API). */
@@ -90,8 +96,24 @@ export const OPUS_START_FAILED = "Couldn't start the Opus workflow. Try again in
 export const OPUS_CALLBACK_FAILED = "Couldn't send the confirmed fields to Opus. Try again in a few minutes.";
 export const OPUS_CLOSED = 'Opus no longer accepts input for this case. Submit the brief again to start a new case.';
 export const OPUS_DEADLINE_PASSED = 'The 24-hour window for this case has passed. Submit the brief again to start a new case.';
-const CONFIRM_LOCK_MS = 30_000;
+export const OPUS_DECISION_FAILED = "Couldn't send your decision to Opus. Try again in a few minutes.";
+export const OPUS_DECISION_CLOSED = 'Opus no longer accepts a decision for this case. Check the case in Opus.';
+export const OPUS_DECISION_DEADLINE_PASSED = 'The 24-hour window for this decision has passed. Submit the brief again to start a new case.';
+const CALLBACK_LOCK_MS = 30_000;
 export const SEED_LAST_NUMBER = 1045;
+
+type CheckedDecision = { decision: 'approve' } | { decision: 'reject'; reason: string };
+
+/** Checks the decision body before anything else happens (no Opus call for a bad body). */
+function checkDecision(decision: Decision): CheckedDecision {
+  if (decision?.decision === 'approve') return { decision: 'approve' };
+  if (decision?.decision === 'reject') {
+    const reason = typeof decision.reason === 'string' ? decision.reason.trim() : '';
+    if (reason.length < LIMITS.rejectReasonMin) throw new WorkflowError('Give a reason for rejecting.', 422);
+    return { decision: 'reject', reason };
+  }
+  throw new WorkflowError('Decision must be "approve" or "reject".', 422);
+}
 
 const iso = (ms: number) => new Date(ms).toISOString();
 
@@ -102,7 +124,7 @@ function log(c: StoredCase, at: number, actor: string, text: string) {
 }
 
 /** A stored case as it may look when saved before spec 01. */
-type LegacyCase = Omit<StoredCase, 'status' | 'pending' | 'opusCaseId' | 'opusExecutionId' | 'ownerInputDeadline'> & {
+type LegacyCase = Omit<StoredCase, 'status' | 'pending' | 'opusCaseId' | 'opusExecutionId' | 'ownerInputDeadline' | 'approvalDeadline'> & {
   ownerEmail?: string;
   hubEmail?: string;
   status: string;
@@ -110,6 +132,7 @@ type LegacyCase = Omit<StoredCase, 'status' | 'pending' | 'opusCaseId' | 'opusEx
   opusCaseId?: string | null;
   opusExecutionId?: string | null;
   ownerInputDeadline?: string | null;
+  approvalDeadline?: string | null;
 };
 
 /**
@@ -149,6 +172,10 @@ export function upgrade(record: StoredCase): boolean {
   }
   if (c.ownerInputDeadline === undefined) {
     c.ownerInputDeadline = null;
+    changed = true;
+  }
+  if (c.approvalDeadline === undefined) {
+    c.approvalDeadline = null;
     changed = true;
   }
   return changed;
@@ -198,7 +225,7 @@ export function advance(c: StoredCase, now: number): boolean {
 }
 
 /** Strips storage-only fields. */
-export function toRecord({ pending: _pending, opusTask: _opusTask, ...rest }: StoredCase): CaseRecord {
+export function toRecord({ pending: _pending, opusTask: _opusTask, approvalTask: _approvalTask, ...rest }: StoredCase): CaseRecord {
   return rest;
 }
 
@@ -277,19 +304,21 @@ export function createCaseService(
     return c;
   }
 
-  /** Spec 02, section 7: call the Off-Platform Task callback, then save. Nothing is saved if Opus refuses. */
-  async function confirmWithOpus(c: StoredCase, content: CampaignPageRequest): Promise<CaseRecord> {
-    const task = c.opusTask!;
-    if (now() > Date.parse(task.deadlineAt)) throw new WorkflowError(OPUS_DEADLINE_PASSED, 409);
-    if (!opus) throw new WorkflowError(OPUS_CALLBACK_FAILED, 502);
-    if (!(await store.lock(c.id, CONFIRM_LOCK_MS))) throw new WorkflowError('This case is already being submitted.', 409);
+  /**
+   * Calls a task's callback under the case lock, sending only declared outputs.
+   * Maps a refusal to `closed` (409) and any other failure to `failed` (502).
+   * On success, calls `save` with the time, still under the lock.
+   */
+  async function sendTaskCallback(
+    c: StoredCase,
+    task: OpusTask,
+    values: Record<string, unknown>,
+    messages: { busy: string; failed: string; closed: string },
+    save: (t: number) => Promise<void>,
+  ): Promise<void> {
+    if (!opus) throw new WorkflowError(messages.failed, 502);
+    if (!(await store.lock(c.id, CALLBACK_LOCK_MS))) throw new WorkflowError(messages.busy, 409);
     try {
-      const { outputs } = OWNER_INPUT_TASK;
-      const values: Record<string, unknown> = {
-        [outputs.verifiedBrief]: JSON.stringify(content),
-        [outputs.reviewStatus]: true,
-        [outputs.assigneeAccountId]: c.ownerJiraAccountId,
-      };
       const output_data: Record<string, unknown> = {};
       for (const [name, value] of Object.entries(values)) {
         if (task.outputNames.length === 0 || task.outputNames.includes(name)) output_data[name] = value;
@@ -301,21 +330,82 @@ export function createCaseService(
       );
       if (!result.ok) {
         console.error(`[opus] Callback failed for ${c.id} (execution ${task.executionId}): ${result.reason}`);
-        if (result.status === 401 || result.status === 404) throw new WorkflowError(OPUS_CLOSED, 409);
-        throw new WorkflowError(OPUS_CALLBACK_FAILED, 502);
+        if (result.status === 401 || result.status === 404) throw new WorkflowError(messages.closed, 409);
+        throw new WorkflowError(messages.failed, 502);
       }
-      const t = now();
-      c.content = structuredClone(content);
-      c.status = 'creatingPdfAndTicket';
-      c.pending = null;
-      c.opusTask = { ...task, callbackToken: null, callbackSentAt: iso(t) };
-      log(c, t, c.ownerJiraAccountId, 'Confirmed the fields and submitted them.');
-      log(c, t, OPUS, 'Received the confirmed fields. Creating the structured PDF and the Draft ticket.');
-      await store.put(c);
-      return toRecord(c);
+      await save(now());
     } finally {
       await store.unlock(c.id);
     }
+  }
+
+  /** Spec 02, section 7: call the owner input task callback, then save. Nothing is saved if Opus refuses. */
+  async function confirmWithOpus(c: StoredCase, content: CampaignPageRequest): Promise<CaseRecord> {
+    const task = c.opusTask!;
+    if (now() > Date.parse(task.deadlineAt)) throw new WorkflowError(OPUS_DEADLINE_PASSED, 409);
+    const { outputs } = OWNER_INPUT_TASK;
+    await sendTaskCallback(
+      c,
+      task,
+      {
+        [outputs.verifiedBrief]: JSON.stringify(content),
+        [outputs.reviewStatus]: true,
+        [outputs.assigneeAccountId]: c.ownerJiraAccountId,
+      },
+      { busy: 'This case is already being submitted.', failed: OPUS_CALLBACK_FAILED, closed: OPUS_CLOSED },
+      async (t) => {
+        c.content = structuredClone(content);
+        c.status = 'creatingPdfAndTicket';
+        c.pending = null;
+        c.opusTask = { ...task, callbackToken: null, callbackSentAt: iso(t) };
+        log(c, t, c.ownerJiraAccountId, 'Confirmed the fields and submitted them.');
+        log(c, t, OPUS, 'Received the confirmed fields. Creating the structured PDF and the Draft ticket.');
+        await store.put(c);
+      },
+    );
+    return toRecord(c);
+  }
+
+  /** Approve or reject: the same change for simulated and Opus cases. */
+  function applyDecision(c: StoredCase, decision: CheckedDecision, t: number) {
+    const jira = c.jira!;
+    if (decision.decision === 'approve') {
+      c.status = 'approved';
+      c.jira = { ...jira, status: 'Open', assignee: c.hubJiraAccountId };
+      c.approval = { by: c.ownerJiraAccountId, at: iso(t) };
+    } else {
+      c.status = 'cancelled';
+      c.jira = { ...jira, status: 'Cancelled' };
+      c.cancellation = { by: 'owner', reason: decision.reason, at: iso(t) };
+    }
+  }
+
+  /** Spec 03, section 7: call the approval task callback with the decision, then save. */
+  async function decideWithOpus(c: StoredCase, decision: CheckedDecision): Promise<CaseRecord> {
+    const task = c.approvalTask!;
+    if (now() > Date.parse(task.deadlineAt)) throw new WorkflowError(OPUS_DECISION_DEADLINE_PASSED, 409);
+    const approve = decision.decision === 'approve';
+    await sendTaskCallback(
+      c,
+      task,
+      { [APPROVAL_TASK.outputs.approved]: approve },
+      { busy: 'This case is already being decided.', failed: OPUS_DECISION_FAILED, closed: OPUS_DECISION_CLOSED },
+      async (t) => {
+        applyDecision(c, decision, t);
+        c.pending = null;
+        c.approvalTask = { ...task, callbackToken: null, callbackSentAt: iso(t) };
+        const key = c.jira!.key;
+        if (approve) {
+          log(c, t, c.ownerJiraAccountId, 'Approved.');
+          log(c, t, OPUS, `Received the approval. Opening ${key} and assigning it to ${c.hubJiraAccountId}.`);
+        } else {
+          log(c, t, c.ownerJiraAccountId, `Rejected. Reason: “${c.cancellation!.reason}”`);
+          log(c, t, OPUS, `Received the rejection. Cancelling ${key}.`);
+        }
+        await store.put(c);
+      },
+    );
+    return toRecord(c);
   }
 
   return {
@@ -370,6 +460,45 @@ export function createCaseService(
       return { caseId: c.id, changed: true };
     },
 
+    /**
+     * Spec 03, section 6: the Opus approval task posts the Draft Jira ticket.
+     * Moves the case to Waiting for approval. A repeat of the same dispatch changes nothing.
+     */
+    async receiveApprovalTask(body: unknown): Promise<{ caseId: string; changed: boolean }> {
+      if (!opus || !opusTask) throw new WorkflowError('Opus is not configured.', 503);
+      const d = parseApprovalDispatch(body, opusTask);
+      await ensureSeeded();
+      const c = await store.get(d.caseId);
+      if (!c) throw new WorkflowError(`No case ${d.caseId}.`, 404);
+      advance(c, now());
+      if (!c.opusCaseId) throw new WorkflowError(`${d.caseId} is not an Opus case.`, 409);
+      if (c.status !== 'creatingPdfAndTicket') {
+        const after = c.status === 'waitingForApproval' || c.status === 'approved' || c.status === 'cancelled';
+        if (after && c.approvalTask?.executionId === d.executionId) return { caseId: c.id, changed: false };
+        throw new WorkflowError('This case is not creating the PDF and ticket.', 409);
+      }
+      const t = now();
+      const at = iso(t);
+      const deadlineAt = iso(t + OPUS_APPROVAL_DEADLINE_MS);
+      c.jira = { key: d.jiraKey, status: 'Draft', url: d.jiraUrl, assignee: null };
+      c.status = 'waitingForApproval';
+      c.pending = null;
+      c.approvalDeadline = deadlineAt;
+      c.approvalTask = {
+        executionId: d.executionId,
+        callbackUrl: d.callbackUrl,
+        callbackTokenHeader: d.callbackTokenHeader,
+        callbackToken: d.callbackToken,
+        outputNames: d.outputNames,
+        receivedAt: at,
+        deadlineAt,
+        callbackSentAt: null,
+      };
+      log(c, t, OPUS, `Created Draft ticket ${d.jiraKey}. Waiting for approval.`);
+      await store.put(c);
+      return { caseId: c.id, changed: true };
+    },
+
     async listCases(): Promise<CaseSummary[]> {
       await ensureSeeded();
       const all = await store.list();
@@ -404,6 +533,7 @@ export function createCaseService(
         opusCaseId,
         opusExecutionId: null,
         ownerInputDeadline: null,
+        approvalDeadline: null,
         createdAt: at,
         updatedAt: at,
         activity: [
@@ -449,21 +579,14 @@ export function createCaseService(
     async decide(id: string, decision: Decision): Promise<CaseRecord> {
       const c = await load(id);
       if (c.status !== 'waitingForApproval' || !c.jira) throw new WorkflowError('This case is not waiting for approval.', 409);
+      const checked = checkDecision(decision);
+      if (c.approvalTask?.callbackToken) return decideWithOpus(c, checked);
       const t = now();
-      if (decision?.decision === 'approve') {
-        c.status = 'approved';
-        c.jira = { ...c.jira, status: 'Open', assignee: c.hubJiraAccountId };
-        c.approval = { by: c.ownerJiraAccountId, at: iso(t) };
+      applyDecision(c, checked, t);
+      if (checked.decision === 'approve') {
         log(c, t, c.ownerJiraAccountId, `Approved. ${c.jira.key} is Open and assigned to ${c.hubJiraAccountId}.`);
-      } else if (decision?.decision === 'reject') {
-        const reason = typeof decision.reason === 'string' ? decision.reason.trim() : '';
-        if (reason.length < LIMITS.rejectReasonMin) throw new WorkflowError('Give a reason for rejecting.', 422);
-        c.status = 'cancelled';
-        c.jira = { ...c.jira, status: 'Cancelled' };
-        c.cancellation = { by: 'owner', reason, at: iso(t) };
-        log(c, t, c.ownerJiraAccountId, `Rejected. ${c.jira.key} was cancelled. Reason: “${reason}”`);
       } else {
-        throw new WorkflowError('Decision must be "approve" or "reject".', 422);
+        log(c, t, c.ownerJiraAccountId, `Rejected. ${c.jira.key} was cancelled. Reason: “${checked.reason}”`);
       }
       await store.put(c);
       return toRecord(c);

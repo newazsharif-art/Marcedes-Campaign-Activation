@@ -72,9 +72,9 @@ function MainColumn({ record }: { record: CaseRecord }) {
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2.5 }}>
       {status === 'approved' && (
-        <Banner tone="success" icon={<CheckCircleOutlineIcon />} title={`Approved. ${jira?.key} is Open and assigned to ${personName(record.hubJiraAccountId)}.`}>
-          Approved by {personName(record.approval?.by ?? record.ownerJiraAccountId)} on {formatMyt(record.approval?.at)}. Jira has notified the hub. The decision is recorded on the ticket as a
-          comment.
+        <Banner tone="success" icon={<CheckCircleOutlineIcon />} title={`Live. ${jira?.key} is Open and assigned to ${personName(record.hubJiraAccountId)}.`}>
+          Approved by {personName(record.approval?.by ?? record.ownerJiraAccountId)} on {formatMyt(record.approval?.at)}. Jira has notified the hub.
+          {!record.opusCaseId && ' The decision is recorded on the ticket as a comment.'}
         </Banner>
       )}
       {ownerCancelled && (

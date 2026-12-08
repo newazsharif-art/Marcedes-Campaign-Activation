@@ -24,7 +24,7 @@ When Opus has extracted and validated the brief, the workflow reaches an **Off-P
 - The 24-hour Opus deadline for owner input: shown on the confirm screen and checked before the callback (section 7.1).
 
 **Out of scope (later specs)**
-- Moving a case on from Creating PDF and ticket: Opus reporting the Draft ticket and PDF, and the approve/reject decision going back to Opus. In this spec a real Opus case stays in Creating PDF and ticket after confirm.
+- Moving a case on from Creating PDF and ticket: Opus reporting the Draft ticket and PDF, and the approve/reject decision going back to Opus. In this spec a real Opus case stays in Creating PDF and ticket after confirm. (Done in spec 03.)
 - Changes to the confirm screen layout. It already renders `content` and `findings` in this shape.
 - Simulated (no Opus config) and seed cases. They keep working as they do today.
 - `outcome: "cancel"` and callbacks with `status: "failed"`. Decided: in this demo the workflow never routes a cancel to this task, and the app never fails the step. A dispatch whose outcome isn't `"ok"` is rejected with `422` (section 5.2).
